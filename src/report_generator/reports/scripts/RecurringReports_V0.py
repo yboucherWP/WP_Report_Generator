@@ -548,6 +548,7 @@ BASE_DETAIL_COLUMNS = [
 DETAIL_COLUMNS = BASE_DETAIL_COLUMNS + ["line_total"]
 SUPPORT_DETAIL_COLUMNS = BASE_DETAIL_COLUMNS + ["Logements", "line_total"]
 
+RECURRING_INVOICE_INDEX = BASE_DETAIL_COLUMNS.index("recurring_invoice_id")
 ITEM_ID_INDEX = BASE_DETAIL_COLUMNS.index("item_id")
 QUANTITY_INDEX = BASE_DETAIL_COLUMNS.index("quantity")
 PRICE_INDEX = BASE_DETAIL_COLUMNS.index("price")
@@ -558,11 +559,13 @@ SUPPORT_LINE_TOTAL_INDEX = SUPPORT_DETAIL_COLUMNS.index("line_total")
 CURRENCY_FORMAT = '"$"#,##0.00'
 
 DASHBOARD_SHEET_NAME = "Recurring_Dashboard"
+LANDLORD_PHONE_SHEET_NAME = "Landlord Phone"
 SUMMARY_SHEETS = [
     ("All_Recurring_Support", "Logements"),
     ("All_Recurring_Cameras", "Quantity"),
     ("All_Recurring_Intercom", "Quantity"),
     ("All_Recurring_Warranty", "Quantity"),
+    (LANDLORD_PHONE_SHEET_NAME, "Quantity"),
     ("PHONE", "Quantity"),
     ("IPTV", "Quantity"),
 ]
@@ -708,6 +711,7 @@ EMPTY_SUPPORT_SHEETS = [
     "All_Recurring_Intercom",
     "All_Recurring_Warranty",
     "All_CUSTOMER_RECURRING",
+    LANDLORD_PHONE_SHEET_NAME,
     "PHONE",
     "IPTV",
     DASHBOARD_SHEET_NAME,
@@ -731,6 +735,13 @@ INTERCOM_ITEM_IDS = {
 
 WARRANTY_ITEM_IDS = {
     "1935582000010312374",
+}
+
+LANDLORD_PHONE_ITEM_IDS = {
+    "1935582000005624640",
+    "1935582000024177785",
+    "1935582000070445623",
+    "1935582000024177794",
 }
 
 def parse_args() -> argparse.Namespace:
@@ -818,6 +829,7 @@ def main():
             "All_Recurring_Cameras": CAMERA_ITEM_IDS,
             "All_Recurring_Intercom": INTERCOM_ITEM_IDS,
             "All_Recurring_Warranty": WARRANTY_ITEM_IDS,
+            LANDLORD_PHONE_SHEET_NAME: LANDLORD_PHONE_ITEM_IDS,
         }
         rows_by_sheet = {name: [] for name in detail_targets}
         failed_detail_ids: List[str] = []
@@ -834,6 +846,7 @@ def main():
                 List[List[Any]],
                 List[List[Any]],
                 List[List[Any]],
+                List[List[Any]],
                 Dict[str, Dict[str, float]],
             ]:
                 detail = fetch_recurring_invoice_detail(org_id, inv_id)
@@ -841,6 +854,7 @@ def main():
                 camera_rows: List[List[Any]] = []
                 intercom_rows: List[List[Any]] = []
                 warranty_rows: List[List[Any]] = []
+                landlord_phone_rows: List[List[Any]] = []
                 totals: Dict[str, Dict[str, float]] = defaultdict(lambda: {"quantity": 0.0, "monthly": 0.0})
 
                 def record(sheet_name: str, quantity_value: float, monthly_value: float) -> None:
@@ -873,6 +887,9 @@ def main():
                         if item_id in WARRANTY_ITEM_IDS:
                             warranty_rows.append(row + [line_total])
                             record("All_Recurring_Warranty", quantity_val, monthly_val)
+                        if item_id in LANDLORD_PHONE_ITEM_IDS:
+                            landlord_phone_rows.append(row + [line_total])
+                            record(LANDLORD_PHONE_SHEET_NAME, quantity_val, monthly_val)
                 else:
                     row, logements_val, line_total = project_detail_row(detail, {})
                     item_id = row[ITEM_ID_INDEX]
@@ -891,7 +908,10 @@ def main():
                         if item_id in WARRANTY_ITEM_IDS:
                             warranty_rows.append(row + [line_total])
                             record("All_Recurring_Warranty", quantity_val, monthly_val)
-                return support_rows, camera_rows, intercom_rows, warranty_rows, totals
+                        if item_id in LANDLORD_PHONE_ITEM_IDS:
+                            landlord_phone_rows.append(row + [line_total])
+                            record(LANDLORD_PHONE_SHEET_NAME, quantity_val, monthly_val)
+                return support_rows, camera_rows, intercom_rows, warranty_rows, landlord_phone_rows, totals
 
             progress_interval = max(25, worker_count)
             total = len(invoice_ids)
@@ -905,6 +925,7 @@ def main():
                             camera_rows,
                             intercom_rows,
                             warranty_rows,
+                            landlord_phone_rows,
                             totals,
                         ) = future.result()
                     except Exception as exc:
@@ -920,6 +941,8 @@ def main():
                         rows_by_sheet["All_Recurring_Intercom"].extend(intercom_rows)
                     if warranty_rows:
                         rows_by_sheet["All_Recurring_Warranty"].extend(warranty_rows)
+                    if landlord_phone_rows:
+                        rows_by_sheet[LANDLORD_PHONE_SHEET_NAME].extend(landlord_phone_rows)
                     for sheet_name, data in totals.items():
                         entry = sheet_summary[sheet_name]
                         entry["quantity"] += data["quantity"]
@@ -943,6 +966,7 @@ def main():
                                 camera_rows,
                                 intercom_rows,
                                 warranty_rows,
+                                landlord_phone_rows,
                                 totals,
                             ) = fetch_rows(inv_id)
                         except Exception as exc:
@@ -965,6 +989,8 @@ def main():
                                 rows_by_sheet["All_Recurring_Intercom"].extend(intercom_rows)
                             if warranty_rows:
                                 rows_by_sheet["All_Recurring_Warranty"].extend(warranty_rows)
+                            if landlord_phone_rows:
+                                rows_by_sheet[LANDLORD_PHONE_SHEET_NAME].extend(landlord_phone_rows)
                             for sheet_name, data in totals.items():
                                 entry = sheet_summary[sheet_name]
                                 entry["quantity"] += data["quantity"]
@@ -1124,11 +1150,18 @@ def main():
     else:
         detail_counts.setdefault("PHONE", 0)
 
+    unique_iptv_tenants = 0
     iptv_ws = extra_ws.get("IPTV")
     if iptv_ws is not None:
         iptv_ws.append(DETAIL_COLUMNS)
         for row in customer_iptv_rows:
             iptv_ws.append(row)
+        iptv_invoice_ids = {
+            str(row[RECURRING_INVOICE_INDEX])
+            for row in customer_iptv_rows
+            if len(row) > RECURRING_INVOICE_INDEX and row[RECURRING_INVOICE_INDEX]
+        }
+        unique_iptv_tenants = len(iptv_invoice_ids)
         iptv_ws.insert_rows(1, amount=2)
         first_data_row = 4
         last_row = iptv_ws.max_row
@@ -1155,6 +1188,9 @@ def main():
         detail_counts["IPTV"] = len(customer_iptv_rows)
     else:
         detail_counts.setdefault("IPTV", 0)
+    iptv_summary_entry = sheet_summary["IPTV"]
+    iptv_summary_entry["quantity"] = float(unique_iptv_tenants)
+    iptv_summary_entry["monthly"] = float(unique_iptv_tenants) * 5.0
 
     dashboard_ws = extra_ws.get(DASHBOARD_SHEET_NAME)
     if dashboard_ws is not None:
@@ -1169,10 +1205,13 @@ def main():
             dashboard_ws.append([sheet_name, qty, monthly_val, yearly_val])
             total_monthly_all += monthly_val
         dashboard_ws.append([])
+        dashboard_ws.append(["Unique IPTV Tenant", unique_iptv_tenants, "", ""])
         dashboard_ws.append(["TOTAL", "", total_monthly_all, total_monthly_all * 12.0])
         for row in dashboard_ws.iter_rows(min_row=2, max_row=dashboard_ws.max_row, min_col=3, max_col=4):
             for cell in row:
                 cell.number_format = CURRENCY_FORMAT
+        tenant_cell = dashboard_ws.cell(row=dashboard_ws.max_row - 1, column=2)
+        tenant_cell.number_format = "0"
         autosize_columns(dashboard_ws)
         wb.active = wb.sheetnames.index(dashboard_ws.title)
 
@@ -1190,6 +1229,7 @@ def main():
                 "All_Recurring_Cameras",
                 "All_Recurring_Intercom",
                 "All_Recurring_Warranty",
+                LANDLORD_PHONE_SHEET_NAME,
                 "PHONE",
                 "IPTV",
             ]
