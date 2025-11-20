@@ -41,7 +41,7 @@ python -m report_generator
 
 ## Building an Executable
 
-PyInstaller can bundle the GUI and the legacy scripts into a single exe:
+PyInstaller can bundle the GUI and report modules into a single exe:
 
 ```powershell
 pip install pyinstaller
@@ -52,8 +52,7 @@ The generated binary will appear under `dist/Report Generator.exe`. When the exe
 is launched it exposes the same interface as the CLI: pick an output folder,
 then run either the quote report or the recurring report.
 
-## Legacy Scripts
+## Notes
 
-The GUI delegates to the existing scripts under
-`Py_Apps/Code_Rapport/...` so those workflows remain untouched. If those files
-move, update the paths inside `report_generator/reports/*.py`.
+- Reports are now first-class modules (`report_generator/reports/*.py`) and read secrets from `.env`.
+- Keep `.env` next to the exe (or set system env vars) so the bundled app can authenticate.
