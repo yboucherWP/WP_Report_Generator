@@ -22,3 +22,12 @@ Thumbs.db
 # Logs / temp
 *.log
 temp.txt
+
+# Generated binaries / outputs
+ReportGenerator-exe-unpacked/
+ReportGeneratorOutput/
+*.exe
+
+# Tooling caches
+.pytest_cache/
+.mypy_cache/
