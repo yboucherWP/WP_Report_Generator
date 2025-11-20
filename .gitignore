@@ -9,6 +9,7 @@ __pycache__/
 venv/
 .env
 .env.*
+!.env.example
 
 # Build artifacts
 build/
@@ -33,4 +34,3 @@ ReportGeneratorOutput/
 # Tooling caches
 .pytest_cache/
 .mypy_cache/
-.env

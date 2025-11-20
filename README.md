@@ -1,58 +1,51 @@
 # Report Generator
 
-This workspace wraps the existing quoting and recurring-invoice scripts in a
-single package that can be launched from the command line or a simple GUI.
+Python GUI wrapper for quote and recurring-invoice reports with bundled resources and PyInstaller packaging.
 
 ```
 ReportGenerator/
-├─ resources/                # templates, shapefiles, cache seed
+├─ resources/                    # templates, shapefiles, cache seed
 ├─ src/
-│   ├─ report_generator/
-│   │   ├─ gui/                    # Tkinter desktop UI
-│   │   ├─ reports/
-│   │   │   ├─ quote_report.py     # quote workflow (was Quote_Report_V1.py)
-│   │   │   ├─ recurring_report.py # recurring workflow (was RecurringReports_V0.py)
-│   │   │   └─ recurring_customer_books.py # helper for customer recurring data
-│   └─ main.py                     # launches the GUI (`python -m report_generator`)
+│  ├─ report_generator/
+│  │  ├─ gui/                    # Tkinter desktop UI
+│  │  ├─ reports/
+│  │  │  ├─ quote_report.py      # quote workflow (was Quote_Report_V1.py)
+│  │  │  ├─ recurring_report.py  # recurring workflow (was RecurringReports_V0.py)
+│  │  │  └─ recurring_customer_books.py
+│  │  └─ main.py                 # launches the GUI (`python -m report_generator`)
 ├─ requirements.txt
 └─ README.md
 ```
 
-## Running the GUI
+## Run from source
 
 ```powershell
 python -m venv .venv
-.venv\Scripts\Activate.ps1
+.\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
+$env:PYTHONPATH="$PWD\src"
 python -m report_generator
-
-# Create a .env with your secrets (see .env.example):
-# ZOHO_CLIENT_ID=...
-# ZOHO_CLIENT_SECRET=...
-# ZOHO_REFRESH_TOKEN=...
-# ZOHO_ORG_ID=...
-# ZOHO_ORG_ID_QUOTES=...           # optional override
-# ZOHO_ORG_ID_RECURRING=...        # optional override
-# ZOHO_ORG_ID_CUSTOMER_BOOKS=...   # optional override
-# GOOGLE_MAPS_API_KEY=...
-#
-# The app loads .env automatically (works in PyInstaller exe too).
 ```
 
-## Building an Executable
+## Configure secrets (.env)
 
-PyInstaller can bundle the GUI and report modules into a single exe:
+Copy `.env.example` to `.env` (do **not** commit `.env`) and fill:
+
+- Primary org: `ZOHO_CLIENT_ID`, `ZOHO_CLIENT_SECRET`, `ZOHO_REFRESH_TOKEN`, `ZOHO_ORG_ID` (optional `ZOHO_ACCESS_TOKEN`)
+- Per-report overrides (optional): `ZOHO_ORG_ID_QUOTES`, `ZOHO_ORG_ID_RECURRING`, `ZOHO_ORG_ID_CUSTOMER_BOOKS`
+- Customer org creds (helper): `ZOHO_CLIENT_ID_CUSTOMER`, `ZOHO_CLIENT_SECRET_CUSTOMER`, `ZOHO_REFRESH_TOKEN_CUSTOMER`, optional `ZOHO_ACCESS_TOKEN_CUSTOMER`
+- Quote view: `ZOHO_CUSTOM_VIEW_ID` (default provided)
+- Google: `GOOGLE_MAPS_API_KEY`
+- Domains (optional): `ZOHO_BOOKS_DOMAIN`, `ZOHO_ACCOUNTS_DOMAIN`
+- Cache (optional): `REPORT_GENERATOR_CACHE_DIR`
+
+Place `.env` next to the exe when running a bundled build, or set these as system env vars.
+
+## Build an executable
 
 ```powershell
 pip install pyinstaller
-pyinstaller --onefile --name \"Report Generator\" --add-data \"resources;resources\" src\\main.py
+pyinstaller --onefile --name "Report Generator" --add-data "resources;resources" src\main.py
 ```
 
-The generated binary will appear under `dist/Report Generator.exe`. When the exe
-is launched it exposes the same interface as the CLI: pick an output folder,
-then run either the quote report or the recurring report.
-
-## Notes
-
-- Reports are now first-class modules (`report_generator/reports/*.py`) and read secrets from `.env`.
-- Keep `.env` next to the exe (or set system env vars) so the bundled app can authenticate.
+The binary appears under `dist/Report Generator.exe` with the same UI as the CLI. Keep `.env` beside the exe. If you edit code, rebuild before redistributing.
