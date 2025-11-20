@@ -1,4 +1,4 @@
-"""Wrappers around legacy reporting scripts."""
+"""Reporting entry points for quote and recurring reports."""
 
 from .quotes import run_quote_report
 from .recurring import run_recurring_report

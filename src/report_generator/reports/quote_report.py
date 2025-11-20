@@ -21,14 +21,72 @@ import geopandas as gpd
 from shapely.geometry import Point
 from openpyxl import load_workbook
 
+from report_generator.utils import load_env
+
 # ==============================
-# Config (Zoho, Google) -- unchanged
+# Config (Zoho, Google)
 # ==============================
-CLIENT_ID = '1000.3I8W02I0IKJXVYAXLHJ6XK2WAXCHZQ'
-CLIENT_SECRET = '461aadc287decece4bb7b958bf22e8e57cd4e2a30d'
-REFRESH_TOKEN = '1000.b66984cec256c045b963af18b52b520f.6fd1d3ed8192200ee2fb381fe06ee34e'
-CUSTOM_VIEW_ID = '4143382000171993688'  # main
-API_KEY = "AIzaSyA3nFVM0roVys9oUma3FpLtMN-sKOrw_Nw"
+_SETTINGS_CACHE = None
+
+
+def _settings():
+    """Load settings from environment (optionally via .env)."""
+    global _SETTINGS_CACHE
+    if _SETTINGS_CACHE is not None:
+        return _SETTINGS_CACHE
+    load_env()
+    cfg = {
+        "client_id": os.getenv("ZOHO_CLIENT_ID"),
+        "client_secret": os.getenv("ZOHO_CLIENT_SECRET"),
+        "refresh_token": os.getenv("ZOHO_REFRESH_TOKEN"),
+        "access_token": os.getenv("ZOHO_ACCESS_TOKEN"),
+        "api_key": os.getenv("GOOGLE_MAPS_API_KEY"),
+        "custom_view_id": os.getenv("ZOHO_CUSTOM_VIEW_ID", "4143382000171993688"),
+    }
+    missing = [k for k in ("client_id", "client_secret", "refresh_token", "api_key") if not cfg.get(k)]
+    if missing:
+        raise RuntimeError(
+            f"Missing required secrets: {', '.join(missing)}. "
+            "Set them in environment variables or a .env file."
+        )
+    _SETTINGS_CACHE = cfg
+    return _SETTINGS_CACHE
+
+
+def _request_with_retry(
+    session: requests.Session,
+    method: str,
+    url: str,
+    max_attempts: int = 4,
+    backoff_base: float = 1.6,
+    retry_status: tuple[int, ...] = (429, 500, 502, 503, 504),
+    **kwargs,
+) -> requests.Response:
+    """
+    Minimal retry helper with exponential backoff on common transient codes.
+    """
+    attempt = 0
+    while True:
+        attempt += 1
+        try:
+            resp = session.request(method, url, timeout=45, **kwargs)
+        except requests.RequestException as exc:
+            if attempt >= max_attempts:
+                raise
+            sleep_s = min(60.0, backoff_base ** attempt)
+            debug_logs.append(["HTTP", f"{method} {url} failed ({exc}); retry in {sleep_s:.1f}s"])
+            time.sleep(sleep_s)
+            continue
+
+        if resp.status_code not in retry_status:
+            return resp
+
+        if attempt >= max_attempts:
+            return resp
+
+        sleep_s = min(60.0, backoff_base ** attempt)
+        debug_logs.append(["HTTP", f"{method} {url} -> {resp.status_code}; retry in {sleep_s:.1f}s"])
+        time.sleep(sleep_s)
 
 # ==============================
 # Static mappings
@@ -173,12 +231,23 @@ SHEET_KEY_TOUT_MOIS = normalize_label("Tout le mois precedent")
 # Helpers (resources and paths)
 # ==============================
 def resource_path(*relative_parts: str) -> Path:
-    """Works in normal script and PyInstaller one-file mode."""
+    """
+    Resolve bundled resources both in-dev and in a PyInstaller bundle.
+    Tries the module directory, then the repo-level /resources, then _MEIPASS.
+    """
+    candidates = []
+    here = Path(__file__).resolve().parent
+    candidates.append(here)
+    candidates.append(here.parent.parent.parent / "resources")
     if hasattr(sys, "_MEIPASS"):
-        base = Path(sys._MEIPASS)  # temp dir used by PyInstaller
-    else:
-        base = Path(__file__).resolve().parent
-    return base.joinpath(*relative_parts)
+        candidates.insert(0, Path(sys._MEIPASS))  # temp dir used by PyInstaller
+
+    for base in candidates:
+        candidate = base.joinpath(*relative_parts)
+        if candidate.exists():
+            return candidate
+    # Fall back to the first candidate even if it doesn't exist; caller will handle errors.
+    return candidates[0].joinpath(*relative_parts)
 
 
 def get_template_path() -> Path:
@@ -202,14 +271,22 @@ def load_regions_gdf() -> gpd.GeoDataFrame:
     return gpd.read_file(shp_path).to_crs("EPSG:4326")
 
 # ------------------------------
-# Geocoding cache (persisted JSON under resources/)
+# Geocoding cache (persisted JSON under a user-writable cache dir)
 # ------------------------------
 
-GEOCODE_CACHE_PATH = resource_path("resources", "geocode_cache.json")
+CACHE_DIR = Path(os.getenv("REPORT_GENERATOR_CACHE_DIR", "") or (Path.home() / ".report_generator"))
+GEOCODE_CACHE_PATH = CACHE_DIR / "geocode_cache.json"
+_fallback_cache = resource_path("resources", "geocode_cache.json")
 _geocode_cache_lock = Lock()
 try:
-    with GEOCODE_CACHE_PATH.open("r", encoding="utf-8") as fh:
-        _geocode_cache = json.load(fh) or {}
+    if GEOCODE_CACHE_PATH.exists():
+        with GEOCODE_CACHE_PATH.open("r", encoding="utf-8") as fh:
+            _geocode_cache = json.load(fh) or {}
+    elif _fallback_cache and _fallback_cache.exists():
+        with _fallback_cache.open("r", encoding="utf-8") as fh:
+            _geocode_cache = json.load(fh) or {}
+    else:
+        _geocode_cache = {}
 except (FileNotFoundError, json.JSONDecodeError, ValueError):
     _geocode_cache = {}
 except Exception as exc:
@@ -259,16 +336,21 @@ def _geo_cache_save():
 # Zoho API (keep v8/v2 exactly)
 # ==============================
 def get_access_token():
+    cfg = _settings()
+    if cfg.get("access_token"):
+        return cfg["access_token"]
+
     session = get_http_session("zoho")
-    r = session.post(
+    r = _request_with_retry(
+        session,
+        "POST",
         "https://accounts.zoho.com/oauth/v2/token",
         data={
-            "refresh_token": REFRESH_TOKEN,
-            "client_id": CLIENT_ID,
-            "client_secret": CLIENT_SECRET,
+            "refresh_token": cfg["refresh_token"],
+            "client_id": cfg["client_id"],
+            "client_secret": cfg["client_secret"],
             "grant_type": "refresh_token",
         },
-        timeout=30,
     )
     r.raise_for_status()
     payload = safe_json(r, "Zoho Accounts token endpoint")
@@ -285,7 +367,7 @@ def fetch_all_quotes_by_cvid(token, cvid):
     out, page = [], 1
     while True:
         params = {"cvid": cvid, "page": page, "per_page": 200}
-        r = session.get(url, headers=headers, params=params, timeout=60)
+        r = _request_with_retry(session, "GET", url, headers=headers, params=params, timeout=60)
         r.raise_for_status()
         if r.status_code == 204 or not (r.content or b"").strip():
             break
@@ -301,7 +383,7 @@ def fetch_all_quotes_by_cvid(token, cvid):
 
 
 # --- wrappers for your various custom view IDs ---
-def fetch_all_quotes(token): return fetch_all_quotes_by_cvid(token, CUSTOM_VIEW_ID)
+def fetch_all_quotes(token): return fetch_all_quotes_by_cvid(token, _settings()["custom_view_id"])
 def fetch_all_quotes_ALL_OPENED(token): return fetch_all_quotes_by_cvid(token, "4143382000180992003")
 def fetch_all_quotes_ALL_OPENED_FY(token): return fetch_all_quotes_by_cvid(token, "4143382000184204040")
 def fetch_all_quotes_ALL_ACCEPTED(token): return fetch_all_quotes_by_cvid(token, "4143382000181048143")
@@ -343,7 +425,7 @@ def fetch_quote_details(token, quote_ids):
     def fetch_one(qid):
         session = get_http_session("zoho")
         try:
-            r = session.get(f"{base_url}/{qid}", headers=headers, timeout=30)
+            r = _request_with_retry(session, "GET", f"{base_url}/{qid}", headers=headers, timeout=30)
             if r.ok:
                 payload = safe_json(r, f"Zoho quote detail {qid}")
                 out[qid] = payload.get("data", [{}])[0]
@@ -377,10 +459,10 @@ def fetch_deal_details(token, deal_ids, regions_gdf: gpd.GeoDataFrame):
         if not cache_key:
             return None, None
         url = "https://maps.googleapis.com/maps/api/geocode/json"
-        params = {"address": cache_key, "region": "ca", "key": API_KEY}
+        params = {"address": cache_key, "region": "ca", "key": _settings()["api_key"]}
         try:
             session = get_http_session("google")
-            r = session.get(url, params=params, timeout=30)
+            r = _request_with_retry(session, "GET", url, params=params, timeout=30)
             if r.status_code == 200:
                 payload = safe_json(r, "Google Geocode API")
                 if payload.get("results"):
@@ -437,7 +519,7 @@ def fetch_deal_details(token, deal_ids, regions_gdf: gpd.GeoDataFrame):
     def fetch_one(did):
         try:
             session = get_http_session("zoho")
-            r = session.get(f"{base_url}/{did}", headers=headers, timeout=30)
+            r = _request_with_retry(session, "GET", f"{base_url}/{did}", headers=headers, timeout=30)
             if not r.ok:
                 return
             payload = safe_json(r, f"Zoho deal detail {did}")

@@ -1,12 +1,14 @@
-"""Minimal Tkinter GUI for running legacy report scripts."""
+"""Minimal Tkinter GUI for running the quote and recurring report scripts."""
 
 from __future__ import annotations
 
 import multiprocessing as mp
 import os
 import queue
+import traceback
 import tkinter as tk
 from contextlib import redirect_stderr, redirect_stdout
+import datetime
 from pathlib import Path
 import subprocess
 import sys
@@ -50,7 +52,8 @@ def _child_worker(
                 raise ValueError(f"Unknown task: {task}")
         log_queue.put(("complete", task, str(output_dir or "")))
     except Exception as exc:  # pylint: disable=broad-except
-        log_queue.put(("error", task, str(exc)))
+        tb = traceback.format_exc()
+        log_queue.put(("error", task, str(exc), tb))
 
 
 class _ReportGeneratorApp(tk.Tk):
@@ -62,14 +65,20 @@ class _ReportGeneratorApp(tk.Tk):
         self.output_path_var = tk.StringVar(value=str(DEFAULT_OUTPUT))
         self.status_var = tk.StringVar(value="Ready.")
         self._progress: Optional[ttk.Progressbar] = None
-        self._log_queue: queue.Queue = queue.Queue()
+        self.detail_workers_var = tk.StringVar(value="5")  # higher = faster, but watch rate limits
+        self._mp_ctx = mp.get_context("spawn")
+        self._log_queue: mp.Queue = self._mp_ctx.Queue()
         self._log_widget: Optional[tk.Text] = None
         self._cancel_btn: Optional[ttk.Button] = None
+        self._log_file = self._init_log_file()
 
         self._worker_proc: Optional[mp.Process] = None
         self._current_task: Optional[str] = None
+        self._poll_idle_ms = 250
+        self._poll_active_ms = 100
 
         self._build_layout()
+        self._ensure_default_output_dir()
         self.after(100, self._poll_log_queue)
 
     def _build_layout(self) -> None:
@@ -84,29 +93,36 @@ class _ReportGeneratorApp(tk.Tk):
         entry = ttk.Entry(frm, width=50, textvariable=self.output_path_var)
         entry.grid(row=0, column=1, sticky="ew", **padding)
 
-        browse_btn = ttk.Button(frm, text="Browse…", command=self._choose_directory)
+        browse_btn = ttk.Button(frm, text="Browse...", command=self._choose_directory)
         browse_btn.grid(row=0, column=2, sticky="e", **padding)
 
-        ttk.Separator(frm, orient="horizontal").grid(row=1, column=0, columnspan=3, sticky="ew", padx=12, pady=(4, 12))
+        workers_lbl = ttk.Label(frm, text="Detail workers (recurring):")
+        workers_lbl.grid(row=1, column=0, sticky="w", **padding)
+        workers_entry = ttk.Entry(frm, width=10, textvariable=self.detail_workers_var)
+        workers_entry.grid(row=1, column=1, sticky="w", **padding)
+        workers_help = ttk.Button(frm, text="?", width=3, command=self._show_detail_workers_help)
+        workers_help.grid(row=1, column=2, sticky="w", **padding)
+
+        ttk.Separator(frm, orient="horizontal").grid(row=2, column=0, columnspan=3, sticky="ew", padx=12, pady=(4, 12))
 
         quote_btn = ttk.Button(frm, text="Run Quote Report", command=lambda: self._run_task("quote"))
-        quote_btn.grid(row=2, column=0, columnspan=3, sticky="ew", **padding)
+        quote_btn.grid(row=3, column=0, columnspan=3, sticky="ew", **padding)
 
         recurring_btn = ttk.Button(frm, text="Run Recurring Report", command=lambda: self._run_task("recurring"))
-        recurring_btn.grid(row=3, column=0, columnspan=3, sticky="ew", **padding)
+        recurring_btn.grid(row=4, column=0, columnspan=3, sticky="ew", **padding)
 
         self._cancel_btn = ttk.Button(frm, text="Cancel", command=self._cancel_task, state="disabled")
-        self._cancel_btn.grid(row=4, column=0, columnspan=3, sticky="ew", **padding)
+        self._cancel_btn.grid(row=5, column=0, columnspan=3, sticky="ew", **padding)
 
         self._progress = ttk.Progressbar(frm, mode="indeterminate")
-        self._progress.grid(row=5, column=0, columnspan=3, sticky="ew", padx=12, pady=(0, 6))
+        self._progress.grid(row=6, column=0, columnspan=3, sticky="ew", padx=12, pady=(0, 6))
 
         status_lbl = ttk.Label(frm, textvariable=self.status_var, anchor="w")
-        status_lbl.grid(row=6, column=0, columnspan=3, sticky="ew", padx=12, pady=(6, 12))
+        status_lbl.grid(row=7, column=0, columnspan=3, sticky="ew", padx=12, pady=(6, 12))
 
         log_frame = ttk.LabelFrame(frm, text="Activity Log")
-        log_frame.grid(row=7, column=0, columnspan=3, sticky="nsew", padx=12, pady=(0, 12))
-        frm.rowconfigure(7, weight=1)
+        log_frame.grid(row=8, column=0, columnspan=3, sticky="nsew", padx=12, pady=(0, 12))
+        frm.rowconfigure(8, weight=1)
         log_frame.columnconfigure(0, weight=1)
         log_frame.rowconfigure(0, weight=1)
 
@@ -118,22 +134,66 @@ class _ReportGeneratorApp(tk.Tk):
 
         frm.columnconfigure(1, weight=1)
 
+    def _init_log_file(self) -> Optional[Path]:
+        """Create a daily log file under user cache dir for diagnostics."""
+        try:
+            base = Path(os.getenv("LOCALAPPDATA", Path.home() / ".report_generator"))
+            log_dir = base / "ReportGenerator" / "logs"
+            log_dir.mkdir(parents=True, exist_ok=True)
+            ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+            return log_dir / f"report_generator_{ts}.log"
+        except Exception:
+            return None
+
+    def _ensure_default_output_dir(self) -> None:
+        """Make sure the default output path exists; fall back to home if not writable."""
+        default_path = Path(self.output_path_var.get()).expanduser()
+        try:
+            default_path.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            fallback = Path.home()
+            try:
+                fallback.mkdir(parents=True, exist_ok=True)
+            except OSError:
+                self.status_var.set("Select an output folder to continue.")
+            else:
+                self.output_path_var.set(str(fallback))
+
     def _choose_directory(self) -> None:
         initial = Path(self.output_path_var.get()).expanduser()
         directory = filedialog.askdirectory(initialdir=initial, title="Select output folder")
         if directory:
             self.output_path_var.set(directory)
 
+    def _show_detail_workers_help(self) -> None:
+        message = (
+            "Detail workers = number of concurrent API requests when fetching recurring "
+            "invoice details. Higher is faster but can hit rate limits. Start with 5; "
+            "lower it if you see throttling."
+        )
+        messagebox.showinfo("Detail workers", message)
+
     def _run_task(self, task: str) -> None:
-        if self._worker_proc and self._worker_proc.is_alive():
+        if self._worker_proc and self._worker_proc.is_alive():  # type: ignore[union-attr]
             messagebox.showwarning("Report Generator", "A report is already running. Please wait or cancel it first.")
+            return
+
+        try:
+            detail_workers = int(self.detail_workers_var.get())
+        except ValueError:
+            messagebox.showerror("Report Generator", "Detail workers must be an integer.")
+            return
+        if detail_workers < 1:
+            messagebox.showerror("Report Generator", "Detail workers must be at least 1.")
             return
 
         output_dir = self._validate_directory(self.output_path_var.get())
         if not output_dir:
             return
+        template = None
+        per_page = 200
 
-        self.status_var.set(f"Running {task} report…")
+        self.status_var.set(f"Running {task} report...")
         self._clear_log()
         self._set_buttons_state("disabled")
         self._start_progress()
@@ -141,22 +201,22 @@ class _ReportGeneratorApp(tk.Tk):
             self._cancel_btn["state"] = "normal"
 
         self._current_task = task
-        ctx = mp.get_context("spawn")
-        self._log_queue = ctx.Queue()
-        self._worker_proc = ctx.Process(
+        self._log_queue = self._mp_ctx.Queue()
+        worker = self._mp_ctx.Process(
             target=_child_worker,
             args=(
                 task,
                 str(output_dir),
-                200,
-                5,
-                None,
+                per_page,
+                detail_workers,
+                template,
                 [],
                 self._log_queue,
             ),
         )
-        self._worker_proc.daemon = True
-        self._worker_proc.start()
+        worker.daemon = True
+        worker.start()
+        self._worker_proc = worker  # type: ignore[assignment]
 
     def _handle_success(self, task: str, output_path: Optional[str]) -> None:
         self._stop_progress()
@@ -174,6 +234,7 @@ class _ReportGeneratorApp(tk.Tk):
     def _handle_failure(self, task: str, message: str) -> None:
         self._stop_progress()
         self.status_var.set("Ready.")
+        self._append_log(message)
         messagebox.showerror(title="Report Generator", message=f"Failed to run {task} report.\n\n{message}")
         self._finish_task()
 
@@ -226,6 +287,12 @@ class _ReportGeneratorApp(tk.Tk):
     def _append_log(self, message: str) -> None:
         if not self._log_widget:
             return
+        if self._log_file:
+            try:
+                with self._log_file.open("a", encoding="utf-8") as fh:
+                    fh.write(message + "\n")
+            except Exception:
+                pass
         self._log_widget.configure(state="normal")
         self._log_widget.insert("end", message + "\n")
         self._log_widget.see("end")
@@ -239,6 +306,7 @@ class _ReportGeneratorApp(tk.Tk):
         self._log_widget.configure(state="disabled")
 
     def _poll_log_queue(self) -> None:
+        delay = self._poll_idle_ms if not self._worker_proc else self._poll_active_ms
         try:
             while True:
                 item = self._log_queue.get_nowait()
@@ -250,12 +318,16 @@ class _ReportGeneratorApp(tk.Tk):
                     _, task, output_path = item
                     self._handle_success(task, output_path or None)
                 elif kind == "error":
-                    _, task, message = item
+                    if len(item) >= 4:
+                        _, task, message, tb = item
+                        self._append_log(tb)
+                    else:
+                        _, task, message = item
                     self._handle_failure(task, message)
         except (queue.Empty, EOFError, OSError):
             pass
         finally:
-            self.after(100, self._poll_log_queue)
+            self.after(delay, self._poll_log_queue)
 
     @staticmethod
     def _validate_directory(path_str: str) -> Optional[Path]:

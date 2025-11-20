@@ -18,12 +18,14 @@ from openpyxl import Workbook
 from openpyxl.utils import get_column_letter
 from requests.adapters import HTTPAdapter
 
+from report_generator.utils import load_env
+
 STATIC_CONFIG: Dict[str, Optional[str]] = {
-    "ZOHO_ORG_ID": "110000808864",
-    "ZOHO_CLIENT_ID": "1000.0IOYH4UHM64F4WVEYNH7S01IZA087X",
-    "ZOHO_CLIENT_SECRET": "8aeabec6ed9b5d95d9cbff42ef4a9aaf62b3589e17",
-    "ZOHO_REFRESH_TOKEN": "1000.71325740392f7adf5f72f5fac0fd9f27.a2f3fa4efef059a7ad71d1d14b45cee9",
-    "ZOHO_ACCESS_TOKEN": "1000.4b9e85c6913811407123f0029f20a64d.afc29cd811b311189ad414b5afb66025",
+    "ZOHO_ORG_ID": None,
+    "ZOHO_CLIENT_ID": None,
+    "ZOHO_CLIENT_SECRET": None,
+    "ZOHO_REFRESH_TOKEN": None,
+    "ZOHO_ACCESS_TOKEN": None,
     "ZOHO_BOOKS_DOMAIN": "https://www.zohoapis.ca",
     "ZOHO_ACCOUNTS_DOMAIN": "https://accounts.zohocloud.ca",
 }
@@ -33,6 +35,15 @@ MAX_RETRIES = 5
 
 _session_local = threading.local()
 _ACCESS_TOKEN_CACHE: Optional[str] = None
+
+# Prefer customer-specific env vars when set
+CUSTOM_ENV_OVERRIDES = {
+    "ZOHO_ORG_ID": "ZOHO_ORG_ID_CUSTOMER_BOOKS",
+    "ZOHO_CLIENT_ID": "ZOHO_CLIENT_ID_CUSTOMER",
+    "ZOHO_CLIENT_SECRET": "ZOHO_CLIENT_SECRET_CUSTOMER",
+    "ZOHO_REFRESH_TOKEN": "ZOHO_REFRESH_TOKEN_CUSTOMER",
+    "ZOHO_ACCESS_TOKEN": "ZOHO_ACCESS_TOKEN_CUSTOMER",
+}
 
 TOP_LEVEL_COLUMNS = [
     "idx",
@@ -155,10 +166,16 @@ PHONE_ITEM_IDS = {
 
 
 def get_env(name: str, default: Optional[str] = None) -> str:
-    val = STATIC_CONFIG.get(name)
+    load_env()
+    override = CUSTOM_ENV_OVERRIDES.get(name)
+    val = os.getenv(override) if override else None
+    if not val:
+        val = os.getenv(name)
+    if not val:
+        val = STATIC_CONFIG.get(name)
     if val in (None, ""):
         return default or ""
-    return val
+    return str(val)
 
 
 def build_books_base_url() -> str:
@@ -625,6 +642,11 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = parse_args()
+    required = ["ZOHO_ORG_ID", "ZOHO_CLIENT_ID", "ZOHO_CLIENT_SECRET", "ZOHO_REFRESH_TOKEN"]
+    missing = [name for name in required if not get_env(name)]
+    if missing:
+        print(f"Missing required Zoho settings: {', '.join(missing)}", file=sys.stderr)
+        sys.exit(1)
     if not 1 <= args.per_page <= 200:
         print("--per-page must be between 1 and 200.", file=sys.stderr)
         sys.exit(2)

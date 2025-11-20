@@ -5,13 +5,15 @@ single package that can be launched from the command line or a simple GUI.
 
 ```
 ReportGenerator/
-├─ resources/                # templates, logos, etc.
+├─ resources/                # templates, shapefiles, cache seed
 ├─ src/
 │   ├─ report_generator/
-│   │   ├─ gui/              # GUI entry point
-│   │   ├─ reports/          # thin wrappers around existing scripts
-│   │   └─ utils/            # shared helpers (logging, config, etc.)
-│   └─ main.py               # launches the GUI (`python -m report_generator`)
+│   │   ├─ gui/                    # Tkinter desktop UI
+│   │   ├─ reports/
+│   │   │   ├─ quote_report.py     # quote workflow (was Quote_Report_V1.py)
+│   │   │   ├─ recurring_report.py # recurring workflow (was RecurringReports_V0.py)
+│   │   │   └─ recurring_customer_books.py # helper for customer recurring data
+│   └─ main.py                     # launches the GUI (`python -m report_generator`)
 ├─ requirements.txt
 └─ README.md
 ```
@@ -23,6 +25,18 @@ python -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 python -m report_generator
+
+# Create a .env with your secrets (see .env.example):
+# ZOHO_CLIENT_ID=...
+# ZOHO_CLIENT_SECRET=...
+# ZOHO_REFRESH_TOKEN=...
+# ZOHO_ORG_ID=...
+# ZOHO_ORG_ID_QUOTES=...           # optional override
+# ZOHO_ORG_ID_RECURRING=...        # optional override
+# ZOHO_ORG_ID_CUSTOMER_BOOKS=...   # optional override
+# GOOGLE_MAPS_API_KEY=...
+#
+# The app loads .env automatically (works in PyInstaller exe too).
 ```
 
 ## Building an Executable

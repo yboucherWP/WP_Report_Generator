@@ -29,10 +29,10 @@ Usage (env vars):
   export ZOHO_ACCOUNTS_DOMAIN="accounts.zoho.com"
 
 Run (fresh workbook):
-  python3 RecurringReports_V0.py --per-page 200
+  python3 recurring_report.py --per-page 200
 
 Run (reuse a template):
-  python3 RecurringReports_V0.py \
+  python3 recurring_report.py \
       --template "Recurring_Report_Template.xlsx" \
       --sheet All_Active_Recurring_Invoices \
       --per-page 200
@@ -50,6 +50,7 @@ import time
 import argparse
 import datetime
 import threading
+from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from collections import defaultdict
 from functools import lru_cache
@@ -61,21 +62,23 @@ from openpyxl import load_workbook, Workbook
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.worksheet import Worksheet
 
+from report_generator.utils import load_env
+
 try:
-    from .RecurringReports_V0_Customer_Books import collect_customer_books_data
+    from .recurring_customer_books import collect_customer_books_data
 except ImportError:
     try:  # fallback when executed as a top-level script
-        from RecurringReports_V0_Customer_Books import collect_customer_books_data  # type: ignore
+        from recurring_customer_books import collect_customer_books_data  # type: ignore
     except ImportError:
         collect_customer_books_data = None  # type: ignore
 
 STATIC_CONFIG: Dict[str, Optional[str]] = {
     # Fill values below if you prefer hard-coded credentials instead of environment variables.
-    "ZOHO_ORG_ID": 694583562,
+    "ZOHO_ORG_ID": None,
     "ZOHO_ACCESS_TOKEN": None,
-    "ZOHO_REFRESH_TOKEN": '1000.b66984cec256c045b963af18b52b520f.6fd1d3ed8192200ee2fb381fe06ee34e',
-    "ZOHO_CLIENT_ID": '1000.3I8W02I0IKJXVYAXLHJ6XK2WAXCHZQ',
-    "ZOHO_CLIENT_SECRET": '461aadc287decece4bb7b958bf22e8e57cd4e2a30d',
+    "ZOHO_REFRESH_TOKEN": None,
+    "ZOHO_CLIENT_ID": None,
+    "ZOHO_CLIENT_SECRET": None,
     "ZOHO_BOOKS_DOMAIN":  "www.zohoapis.com",
     "ZOHO_ACCOUNTS_DOMAIN": 'accounts.zoho.com',
 }
@@ -104,6 +107,7 @@ def get_http_session(key: str = "zoho_books") -> requests.Session:
 # -----------------------------
 
 def get_env(name: str, default: Optional[str] = None, required: bool = False) -> Optional[str]:
+    load_env()
     val = os.getenv(name)
     if not val:
         val = STATIC_CONFIG.get(name)
@@ -744,7 +748,7 @@ LANDLORD_PHONE_ITEM_IDS = {
     "1935582000024177794",
 }
 
-def parse_args() -> argparse.Namespace:
+def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Fetch all Zoho Books active Recurring Invoices and write Excel summaries.")
     p.add_argument("--template", type=str, default=None,
                    help="Optional path to an existing Excel template; if omitted a fresh workbook is used")
@@ -759,10 +763,10 @@ def parse_args() -> argparse.Namespace:
                    help="Skip per-invoice detail fetch (only writes the raw list).")
     p.add_argument("--detail-workers", type=int, default=5,
                    help="Concurrent requests for per-invoice details (default: 5).")
-    return p.parse_args()
+    return p.parse_args(argv)
 
-def main():
-    args = parse_args()
+def main(argv: Optional[List[str]] = None, output_dir: Optional[str | Path] = None):
+    args = parse_args(argv)
 
     if not 1 <= args.per_page <= 200:
         print("--per-page must be between 1 and 200.", file=sys.stderr)
@@ -799,12 +803,18 @@ def main():
 
     include_details = not args.skip_details
 
+    output_base = None
+    if output_dir:
+        output_base = Path(output_dir).expanduser().resolve()
     if args.template:
         wb = ensure_workbook(args.template)
-        output_dir = os.path.dirname(os.path.abspath(args.template)) or "."
+        if output_base is None:
+            output_base = Path(args.template).resolve().parent
     else:
         wb = Workbook()
-        output_dir = os.getcwd()
+        if output_base is None:
+            output_base = Path.cwd()
+    output_base.mkdir(parents=True, exist_ok=True)
     summary_ws, support_ws, extra_ws = prepare_output_sheets(
         wb,
         args.sheet,
@@ -1217,7 +1227,7 @@ def main():
 
     timestamp = _now_local().strftime("%Y-%m-%d_%H-%M-%S")
     output_filename = f"RecurringReport-{timestamp}.xlsx"
-    output_path = os.path.join(output_dir, output_filename)
+    output_path = output_base / output_filename
 
     # Save workbook
     try:
