@@ -50,6 +50,7 @@ import time
 import argparse
 import datetime
 import threading
+import calendar
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from collections import defaultdict
@@ -478,6 +479,20 @@ def autosize_columns(ws):
         col = get_column_letter(idx)
         ws.column_dimensions[col].width = min(80, max(10, w + 2))
 
+def hide_non_dashboard_sheets(wb: Workbook, keep_visible: Optional[Set[str]] = None) -> None:
+    """
+    Hide all sheets except the dashboard (and any explicitly kept visible).
+    """
+    visible = {DASHBOARD_SHEET_NAME}
+    if keep_visible:
+        visible |= set(keep_visible)
+    if DASHBOARD_SHEET_NAME not in wb.sheetnames:
+        return
+    for name in wb.sheetnames:
+        if name not in visible:
+            wb[name].sheet_state = "hidden"
+    wb.active = wb.sheetnames.index(DASHBOARD_SHEET_NAME)
+
 # -----------------------------
 # Row projection for quick scan
 # -----------------------------
@@ -564,11 +579,13 @@ CURRENCY_FORMAT = '"$"#,##0.00'
 
 DASHBOARD_SHEET_NAME = "Recurring_Dashboard"
 LANDLORD_PHONE_SHEET_NAME = "Landlord Phone"
+ALL_ITEMS_SHEET_NAME = "All_Recurring_Internet"
 SUMMARY_SHEETS = [
     ("All_Recurring_Support", "Logements"),
     ("All_Recurring_Cameras", "Quantity"),
     ("All_Recurring_Intercom", "Quantity"),
     ("All_Recurring_Warranty", "Quantity"),
+    (ALL_ITEMS_SHEET_NAME, "Quantity"),
     (LANDLORD_PHONE_SHEET_NAME, "Quantity"),
     ("PHONE", "Quantity"),
     ("IPTV", "Quantity"),
@@ -630,6 +647,41 @@ def _monthly_amount(detail: Dict[str, Any], price_value: float) -> float:
 
 def _now_local() -> datetime.datetime:
     return datetime.datetime.now(datetime.timezone.utc).astimezone()
+
+def _parse_date_value(value: Any) -> Optional[datetime.date]:
+    if not value:
+        return None
+    if isinstance(value, datetime.date):
+        return value
+    text = str(value).strip()
+    if not text:
+        return None
+    try:
+        return datetime.date.fromisoformat(text.split("T", 1)[0])
+    except Exception:
+        return None
+
+def _parse_cutoff_date(raw: Optional[str]) -> Optional[datetime.date]:
+    if not raw:
+        return None
+    text = str(raw).strip()
+    if not text:
+        return None
+    try:
+        if len(text) == 7 and text[4] == "-":
+            year = int(text[:4])
+            month = int(text[5:7])
+            last_day = calendar.monthrange(year, month)[1]
+            return datetime.date(year, month, last_day)
+        return datetime.date.fromisoformat(text)
+    except Exception:
+        return None
+
+def _within_start_cutoff(inv: Dict[str, Any], cutoff: datetime.date) -> bool:
+    start_dt = _parse_date_value(inv.get("start_date") or "")
+    if start_dt is None:
+        return True
+    return start_dt <= cutoff
 
 def project_detail_row(detail: Dict[str, Any], item: Dict[str, Any]) -> Tuple[List[Any], float, float]:
     recurrence_frequency = (
@@ -714,6 +766,7 @@ EMPTY_SUPPORT_SHEETS = [
     "All_Recurring_Cameras",
     "All_Recurring_Intercom",
     "All_Recurring_Warranty",
+    ALL_ITEMS_SHEET_NAME,
     "All_CUSTOMER_RECURRING",
     LANDLORD_PHONE_SHEET_NAME,
     "PHONE",
@@ -748,6 +801,52 @@ LANDLORD_PHONE_ITEM_IDS = {
     "1935582000024177794",
 }
 
+INTERNET_ITEM_IDS = {
+    "1935582000002551252",
+    "1935582000014649185",
+    "1935582000024177776",
+    "1935582000024177920",
+    "1935582000024529785",
+    "1935582000026807125",
+    "1935582000027149009",
+    "1935582000027443101",
+    "1935582000029819435",
+    "1935582000035664943",
+    "1935582000051164333",
+    "1935582000051164342",
+    "1935582000051164351",
+    "1935582000051164360",
+    "1935582000051164369",
+    "1935582000051164378",
+    "1935582000051579674",
+    "1935582000053382010",
+    "1935582000053382028",
+    "1935582000053382052",
+    "1935582000053382061",
+    "1935582000053382079",
+    "1935582000053382088",
+    "1935582000056688265",
+    "1935582000056896032",
+    "1935582000056896042",
+    "1935582000056896131",
+    "1935582000056896140",
+    "1935582000056896149",
+    "1935582000056896549",
+    "1935582000056913127",
+    "1935582000057763013",
+    "1935582000057772015",
+    "1935582000057969347",
+    "1935582000057971241",
+    "1935582000058418075",
+    "1935582000059624035",
+    "1935582000060871028",
+    "1935582000064113711",
+    "1935582000068314446",
+    "1935582000068314619",
+    "1935582000068979253",
+    "1935582000074043961",
+}
+
 def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Fetch all Zoho Books active Recurring Invoices and write Excel summaries.")
     p.add_argument("--template", type=str, default=None,
@@ -757,6 +856,8 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     p.add_argument("--per-page", type=int, default=200, help="Items per page (1..200). Default: 200")
     p.add_argument("--extra", type=str, default=None,
                    help='Extra query params as JSON, e.g. \'{"customer_id": "123"}\'')
+    p.add_argument("--max-start-date", type=str, default=None,
+                   help="Exclude invoices with start_date after this date (YYYY-MM or YYYY-MM-DD).")
     p.add_argument("--details-sheet", type=str, default="All_Recurring_Support",
                    help="Worksheet name for flattened recurring invoice line items (default: All_Recurring_Support)")
     p.add_argument("--skip-details", action="store_true",
@@ -801,6 +902,19 @@ def main(argv: Optional[List[str]] = None, output_dir: Optional[str | Path] = No
     )
     elapsed = time.time() - start_ts
 
+    cutoff_date = _parse_cutoff_date(args.max_start_date)
+    if args.max_start_date and not cutoff_date:
+        print(f"[WARN] Ignoring invalid --max-start-date value: {args.max_start_date}", file=sys.stderr)
+    if cutoff_date:
+        before_count = len(invoices)
+        invoices = [inv for inv in invoices if _within_start_cutoff(inv, cutoff_date)]
+        removed = before_count - len(invoices)
+        if removed > 0:
+            print(
+                f"[INFO] Filtered out {removed} invoices with start_date after {cutoff_date.isoformat()}",
+                file=sys.stderr,
+            )
+
     include_details = not args.skip_details
 
     output_base = None
@@ -840,6 +954,7 @@ def main(argv: Optional[List[str]] = None, output_dir: Optional[str | Path] = No
             "All_Recurring_Intercom": INTERCOM_ITEM_IDS,
             "All_Recurring_Warranty": WARRANTY_ITEM_IDS,
             LANDLORD_PHONE_SHEET_NAME: LANDLORD_PHONE_ITEM_IDS,
+            ALL_ITEMS_SHEET_NAME: INTERNET_ITEM_IDS,
         }
         rows_by_sheet = {name: [] for name in detail_targets}
         failed_detail_ids: List[str] = []
@@ -857,6 +972,7 @@ def main(argv: Optional[List[str]] = None, output_dir: Optional[str | Path] = No
                 List[List[Any]],
                 List[List[Any]],
                 List[List[Any]],
+                List[List[Any]],
                 Dict[str, Dict[str, float]],
             ]:
                 detail = fetch_recurring_invoice_detail(org_id, inv_id)
@@ -865,6 +981,7 @@ def main(argv: Optional[List[str]] = None, output_dir: Optional[str | Path] = No
                 intercom_rows: List[List[Any]] = []
                 warranty_rows: List[List[Any]] = []
                 landlord_phone_rows: List[List[Any]] = []
+                all_item_rows: List[List[Any]] = []
                 totals: Dict[str, Dict[str, float]] = defaultdict(lambda: {"quantity": 0.0, "monthly": 0.0})
 
                 def record(sheet_name: str, quantity_value: float, monthly_value: float) -> None:
@@ -881,6 +998,11 @@ def main(argv: Optional[List[str]] = None, output_dir: Optional[str | Path] = No
                             continue
                         row, logements_val, line_total = project_detail_row(detail, item)
                         item_id = row[ITEM_ID_INDEX]
+                        if item_id in INTERNET_ITEM_IDS:
+                            all_item_rows.append(row + [line_total])
+                            quantity_val = _to_number(row[QUANTITY_INDEX])
+                            monthly_val = _monthly_amount(detail, line_total)
+                            record(ALL_ITEMS_SHEET_NAME, quantity_val, monthly_val)
                         if not item_id:
                             continue
                         quantity_val = _to_number(row[QUANTITY_INDEX])
@@ -903,6 +1025,11 @@ def main(argv: Optional[List[str]] = None, output_dir: Optional[str | Path] = No
                 else:
                     row, logements_val, line_total = project_detail_row(detail, {})
                     item_id = row[ITEM_ID_INDEX]
+                    if item_id in INTERNET_ITEM_IDS:
+                        all_item_rows.append(row + [line_total])
+                        quantity_val = _to_number(row[QUANTITY_INDEX])
+                        monthly_val = _monthly_amount(detail, line_total)
+                        record(ALL_ITEMS_SHEET_NAME, quantity_val, monthly_val)
                     if item_id:
                         quantity_val = _to_number(row[QUANTITY_INDEX])
                         monthly_val = _monthly_amount(detail, line_total)
@@ -921,7 +1048,15 @@ def main(argv: Optional[List[str]] = None, output_dir: Optional[str | Path] = No
                         if item_id in LANDLORD_PHONE_ITEM_IDS:
                             landlord_phone_rows.append(row + [line_total])
                             record(LANDLORD_PHONE_SHEET_NAME, quantity_val, monthly_val)
-                return support_rows, camera_rows, intercom_rows, warranty_rows, landlord_phone_rows, totals
+                return (
+                    support_rows,
+                    camera_rows,
+                    intercom_rows,
+                    warranty_rows,
+                    landlord_phone_rows,
+                    all_item_rows,
+                    totals,
+                )
 
             progress_interval = max(25, worker_count)
             total = len(invoice_ids)
@@ -936,6 +1071,7 @@ def main(argv: Optional[List[str]] = None, output_dir: Optional[str | Path] = No
                             intercom_rows,
                             warranty_rows,
                             landlord_phone_rows,
+                            all_item_rows,
                             totals,
                         ) = future.result()
                     except Exception as exc:
@@ -953,6 +1089,8 @@ def main(argv: Optional[List[str]] = None, output_dir: Optional[str | Path] = No
                         rows_by_sheet["All_Recurring_Warranty"].extend(warranty_rows)
                     if landlord_phone_rows:
                         rows_by_sheet[LANDLORD_PHONE_SHEET_NAME].extend(landlord_phone_rows)
+                    if all_item_rows:
+                        rows_by_sheet[ALL_ITEMS_SHEET_NAME].extend(all_item_rows)
                     for sheet_name, data in totals.items():
                         entry = sheet_summary[sheet_name]
                         entry["quantity"] += data["quantity"]
@@ -977,6 +1115,7 @@ def main(argv: Optional[List[str]] = None, output_dir: Optional[str | Path] = No
                                 intercom_rows,
                                 warranty_rows,
                                 landlord_phone_rows,
+                                all_item_rows,
                                 totals,
                             ) = fetch_rows(inv_id)
                         except Exception as exc:
@@ -1001,6 +1140,8 @@ def main(argv: Optional[List[str]] = None, output_dir: Optional[str | Path] = No
                                 rows_by_sheet["All_Recurring_Warranty"].extend(warranty_rows)
                             if landlord_phone_rows:
                                 rows_by_sheet[LANDLORD_PHONE_SHEET_NAME].extend(landlord_phone_rows)
+                            if all_item_rows:
+                                rows_by_sheet[ALL_ITEMS_SHEET_NAME].extend(all_item_rows)
                             for sheet_name, data in totals.items():
                                 entry = sheet_summary[sheet_name]
                                 entry["quantity"] += data["quantity"]
@@ -1021,9 +1162,9 @@ def main(argv: Optional[List[str]] = None, output_dir: Optional[str | Path] = No
             ws_target = sheet_to_ws.get(sheet_name)
             if not ws_target:
                 continue
+            is_support_sheet = sheet_name == args.details_sheet
+            header = SUPPORT_DETAIL_COLUMNS if is_support_sheet else DETAIL_COLUMNS
             if rows:
-                is_support_sheet = sheet_name == args.details_sheet
-                header = SUPPORT_DETAIL_COLUMNS if is_support_sheet else DETAIL_COLUMNS
                 ws_target.append(header)
                 for row in rows:
                     ws_target.append(row)
@@ -1084,7 +1225,11 @@ def main(argv: Optional[List[str]] = None, output_dir: Optional[str | Path] = No
                 detail_counts[sheet_name] = len(rows)
                 detail_count += len(rows)
             else:
-                detail_counts[sheet_name] = 0
+                # Ensure All_Recurring_Internet sheet appears even if empty
+                if sheet_name == ALL_ITEMS_SHEET_NAME:
+                    ws_target.append(header)
+                    autosize_columns(ws_target)
+                detail_counts[sheet_name] = len(rows)
 
     # Populate sheets with customer recurring invoices
     customer_summary_rows: List[List[Any]] = []
@@ -1205,25 +1350,39 @@ def main(argv: Optional[List[str]] = None, output_dir: Optional[str | Path] = No
     dashboard_ws = extra_ws.get(DASHBOARD_SHEET_NAME)
     if dashboard_ws is not None:
         dashboard_ws.delete_rows(1, dashboard_ws.max_row)
-        dashboard_ws.append(["Sheet", "Units/Logements", "Monthly Revenue", "Yearly Revenue"])
+        dashboard_ws.append(["Item", "Units/Logements", "Monthly Revenue", "Yearly Revenue"])
         total_monthly_all = 0.0
-        for sheet_name, _ in SUMMARY_SHEETS:
-            data = sheet_summary.get(sheet_name, {"quantity": 0.0, "monthly": 0.0})
+        dashboard_rows = [
+            ("Support", "All_Recurring_Support"),
+            ("Cameras", "All_Recurring_Cameras"),
+            ("Intercom", "All_Recurring_Intercom"),
+            ("Garantie Prolong\u00e9e", "All_Recurring_Warranty"),
+            ("Ligne IP Proprietaire", LANDLORD_PHONE_SHEET_NAME),
+            ("Ligne IP Locataires", "PHONE"),
+            ("IPTV", "IPTV"),
+            ("Connexion Internet", ALL_ITEMS_SHEET_NAME),
+            ("Service Premium", None),
+        ]
+        for label, sheet_name in dashboard_rows:
+            data = sheet_summary.get(sheet_name, {"quantity": 0.0, "monthly": 0.0}) if sheet_name else {"quantity": 0.0, "monthly": 0.0}
             qty = data.get("quantity", 0.0)
             monthly_val = data.get("monthly", 0.0)
             yearly_val = monthly_val * 12.0
-            dashboard_ws.append([sheet_name, qty, monthly_val, yearly_val])
+            dashboard_ws.append([label, qty, monthly_val, yearly_val])
             total_monthly_all += monthly_val
         dashboard_ws.append([])
-        dashboard_ws.append(["Unique IPTV Tenant", unique_iptv_tenants, "", ""])
         dashboard_ws.append(["TOTAL", "", total_monthly_all, total_monthly_all * 12.0])
         for row in dashboard_ws.iter_rows(min_row=2, max_row=dashboard_ws.max_row, min_col=3, max_col=4):
             for cell in row:
                 cell.number_format = CURRENCY_FORMAT
-        tenant_cell = dashboard_ws.cell(row=dashboard_ws.max_row - 1, column=2)
-        tenant_cell.number_format = "0"
+        qty_cells_row = dashboard_ws.max_row - 1
+        qty_cell = dashboard_ws.cell(row=qty_cells_row, column=2)
+        qty_cell.number_format = "0"
         autosize_columns(dashboard_ws)
         wb.active = wb.sheetnames.index(dashboard_ws.title)
+
+    # Hide all tabs except the dashboard.
+    hide_non_dashboard_sheets(wb)
 
     timestamp = _now_local().strftime("%Y-%m-%d_%H-%M-%S")
     output_filename = f"RecurringReport-{timestamp}.xlsx"
@@ -1236,6 +1395,7 @@ def main(argv: Optional[List[str]] = None, output_dir: Optional[str | Path] = No
         if include_details:
             ordered_names = [
                 args.details_sheet,
+                ALL_ITEMS_SHEET_NAME,
                 "All_Recurring_Cameras",
                 "All_Recurring_Intercom",
                 "All_Recurring_Warranty",

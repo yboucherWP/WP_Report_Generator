@@ -8,6 +8,7 @@ import queue
 import traceback
 import tkinter as tk
 from contextlib import redirect_stderr, redirect_stdout
+import calendar
 import datetime
 from pathlib import Path
 import subprocess
@@ -64,6 +65,9 @@ class _ReportGeneratorApp(tk.Tk):
 
         self.output_path_var = tk.StringVar(value=str(DEFAULT_OUTPUT))
         self.status_var = tk.StringVar(value="Ready.")
+        now = datetime.datetime.now()
+        self.month_var = tk.StringVar(value=now.strftime("%B"))
+        self.year_var = tk.StringVar(value=str(now.year))
         self._progress: Optional[ttk.Progressbar] = None
         self.detail_workers_var = tk.StringVar(value="5")  # higher = faster, but watch rate limits
         self._mp_ctx = mp.get_context("spawn")
@@ -96,33 +100,43 @@ class _ReportGeneratorApp(tk.Tk):
         browse_btn = ttk.Button(frm, text="Browse...", command=self._choose_directory)
         browse_btn.grid(row=0, column=2, sticky="e", **padding)
 
-        workers_lbl = ttk.Label(frm, text="Detail workers (recurring):")
-        workers_lbl.grid(row=1, column=0, sticky="w", **padding)
-        workers_entry = ttk.Entry(frm, width=10, textvariable=self.detail_workers_var)
-        workers_entry.grid(row=1, column=1, sticky="w", **padding)
-        workers_help = ttk.Button(frm, text="?", width=3, command=self._show_detail_workers_help)
-        workers_help.grid(row=1, column=2, sticky="w", **padding)
+        months = [datetime.date(2000, m, 1).strftime("%B") for m in range(1, 13)]
+        month_lbl = ttk.Label(frm, text="Include up to month:")
+        month_lbl.grid(row=1, column=0, sticky="w", **padding)
+        month_combo = ttk.Combobox(frm, width=18, values=months, state="readonly", textvariable=self.month_var)
+        month_combo.grid(row=1, column=1, sticky="w", **padding)
+        current_year = datetime.datetime.now().year
+        years = [str(y) for y in range(current_year - 2, current_year + 3)]
+        year_combo = ttk.Combobox(frm, width=8, values=years, state="readonly", textvariable=self.year_var)
+        year_combo.grid(row=1, column=2, sticky="w", **padding)
 
-        ttk.Separator(frm, orient="horizontal").grid(row=2, column=0, columnspan=3, sticky="ew", padx=12, pady=(4, 12))
+        workers_lbl = ttk.Label(frm, text="Detail workers (recurring):")
+        workers_lbl.grid(row=2, column=0, sticky="w", **padding)
+        workers_entry = ttk.Entry(frm, width=10, textvariable=self.detail_workers_var)
+        workers_entry.grid(row=2, column=1, sticky="w", **padding)
+        workers_help = ttk.Button(frm, text="?", width=3, command=self._show_detail_workers_help)
+        workers_help.grid(row=2, column=2, sticky="w", **padding)
+
+        ttk.Separator(frm, orient="horizontal").grid(row=3, column=0, columnspan=3, sticky="ew", padx=12, pady=(4, 12))
 
         quote_btn = ttk.Button(frm, text="Run Quote Report", command=lambda: self._run_task("quote"))
-        quote_btn.grid(row=3, column=0, columnspan=3, sticky="ew", **padding)
+        quote_btn.grid(row=4, column=0, columnspan=3, sticky="ew", **padding)
 
         recurring_btn = ttk.Button(frm, text="Run Recurring Report", command=lambda: self._run_task("recurring"))
-        recurring_btn.grid(row=4, column=0, columnspan=3, sticky="ew", **padding)
+        recurring_btn.grid(row=5, column=0, columnspan=3, sticky="ew", **padding)
 
         self._cancel_btn = ttk.Button(frm, text="Cancel", command=self._cancel_task, state="disabled")
-        self._cancel_btn.grid(row=5, column=0, columnspan=3, sticky="ew", **padding)
+        self._cancel_btn.grid(row=6, column=0, columnspan=3, sticky="ew", **padding)
 
         self._progress = ttk.Progressbar(frm, mode="indeterminate")
-        self._progress.grid(row=6, column=0, columnspan=3, sticky="ew", padx=12, pady=(0, 6))
+        self._progress.grid(row=7, column=0, columnspan=3, sticky="ew", padx=12, pady=(0, 6))
 
         status_lbl = ttk.Label(frm, textvariable=self.status_var, anchor="w")
-        status_lbl.grid(row=7, column=0, columnspan=3, sticky="ew", padx=12, pady=(6, 12))
+        status_lbl.grid(row=8, column=0, columnspan=3, sticky="ew", padx=12, pady=(6, 12))
 
         log_frame = ttk.LabelFrame(frm, text="Activity Log")
-        log_frame.grid(row=8, column=0, columnspan=3, sticky="nsew", padx=12, pady=(0, 12))
-        frm.rowconfigure(8, weight=1)
+        log_frame.grid(row=9, column=0, columnspan=3, sticky="nsew", padx=12, pady=(0, 12))
+        frm.rowconfigure(9, weight=1)
         log_frame.columnconfigure(0, weight=1)
         log_frame.rowconfigure(0, weight=1)
 
@@ -173,6 +187,17 @@ class _ReportGeneratorApp(tk.Tk):
         )
         messagebox.showinfo("Detail workers", message)
 
+    def _build_recurring_extra_args(self) -> list[str]:
+        """Build CLI extras for recurring based on month/year selection."""
+        try:
+            month_num = datetime.datetime.strptime(self.month_var.get(), "%B").month
+            year_val = int(self.year_var.get())
+            last_day = calendar.monthrange(year_val, month_num)[1]
+            cutoff = f"{year_val:04d}-{month_num:02d}-{last_day:02d}"
+            return ["--max-start-date", cutoff]
+        except Exception:
+            return []
+
     def _run_task(self, task: str) -> None:
         if self._worker_proc and self._worker_proc.is_alive():  # type: ignore[union-attr]
             messagebox.showwarning("Report Generator", "A report is already running. Please wait or cancel it first.")
@@ -202,6 +227,10 @@ class _ReportGeneratorApp(tk.Tk):
 
         self._current_task = task
         self._log_queue = self._mp_ctx.Queue()
+        extra_args: list[str] = []
+        if task == "recurring":
+            cutoff_args = self._build_recurring_extra_args()
+            extra_args.extend(cutoff_args)
         worker = self._mp_ctx.Process(
             target=_child_worker,
             args=(
@@ -210,7 +239,7 @@ class _ReportGeneratorApp(tk.Tk):
                 per_page,
                 detail_workers,
                 template,
-                [],
+                extra_args,
                 self._log_queue,
             ),
         )
