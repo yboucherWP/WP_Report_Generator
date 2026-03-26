@@ -11,7 +11,13 @@ _DOTENV_LOADED = False
 
 
 def _default_dotenv_paths() -> list[Path]:
-    candidates = [Path.cwd() / ".env"]
+    candidates: list[Path] = []
+
+    env_override = os.getenv("REPORT_GENERATOR_ENV_FILE", "").strip()
+    if env_override:
+        candidates.append(Path(env_override).expanduser())
+
+    candidates.append(Path.cwd() / ".env")
 
     exe_path = Path(getattr(sys, "executable", ""))
     if exe_path.exists():

@@ -47,6 +47,13 @@ Windows wrapper script:
 .\scripts\run_monthly_report.ps1
 ```
 
+Upload generated workbooks to Zoho WorkDrive after each stage:
+
+```powershell
+$env:PYTHONPATH="$PWD\src"
+python -m report_generator.scheduled_run --output-dir "$env:USERPROFILE\Documents\ReportGeneratorOutput" --upload-workdrive
+```
+
 ## Configure secrets (.env)
 
 Copy `.env.example` to `.env` (do **not** commit `.env`) and fill:
@@ -73,3 +80,27 @@ The binary appears under `dist/Report Generator.exe` with the same UI as the CLI
 ## Schedule on Windows
 
 Use Windows Task Scheduler to run `scripts\run_monthly_report.ps1` on the 2nd of each month. The script uses `.venv\Scripts\python.exe` when available, falls back to `python`, sets `PYTHONPATH`, and only performs work on day 2.
+
+## Linux Install / Update
+
+The repository now includes a Linux-first deployment flow:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/yboucher97/Report_Generator/main/install.sh | bash
+```
+
+The installer targets `/opt/report-generator` when run as root, or `$HOME/report-generator` otherwise. It clones the GitHub repo, creates `.venv`, installs Python dependencies, creates `.env` from `.env.example`, and can install a `systemd` timer that runs on the 2nd of each month.
+
+Update an existing Linux install:
+
+```bash
+cd /opt/report-generator
+./update.sh
+```
+
+If you prefer not to use `systemd`, you can still run the scheduler manually:
+
+```bash
+cd /opt/report-generator
+PYTHONPATH=src ./.venv/bin/python -m report_generator.scheduled_run --output-dir /opt/report-generator/output --upload-workdrive
+```

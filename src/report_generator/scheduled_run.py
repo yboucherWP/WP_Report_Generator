@@ -11,6 +11,7 @@ from typing import Iterable, Optional
 
 from .reports import run_quote_report, run_recurring_report
 from .reports import aggregate_summary as agg_summary
+from .utils import upload_file, workdrive_enabled
 
 DEFAULT_OUTPUT_DIR = Path.home() / "Documents" / "ReportGeneratorOutput"
 
@@ -78,6 +79,11 @@ def parse_args(argv: Optional[Iterable[str]] = None) -> argparse.Namespace:
     parser.add_argument("--skip-recurring", action="store_true", help="Skip the recurring report.")
     parser.add_argument("--skip-aggregate", action="store_true", help="Skip the aggregate workbook refresh.")
     parser.add_argument(
+        "--upload-workdrive",
+        action="store_true",
+        help="Upload each generated workbook to Zoho WorkDrive after it is created.",
+    )
+    parser.add_argument(
         "--only-on-day",
         type=int,
         default=None,
@@ -121,6 +127,7 @@ def main(argv: Optional[Iterable[str]] = None) -> int:
 
     aggregate_start = _parse_datetime_arg(args.aggregate_start, month_end=False)
     aggregate_end = _parse_datetime_arg(args.aggregate_end, month_end=True)
+    should_upload = args.upload_workdrive or workdrive_enabled()
 
     completed: list[tuple[str, Path]] = []
 
@@ -128,7 +135,11 @@ def main(argv: Optional[Iterable[str]] = None) -> int:
         if not args.skip_quote:
             print(f"[SCHEDULE] Running quote report into {output_dir}")
             quote_path = run_quote_report(output_dir=output_dir)
-            completed.append(("quote", Path(quote_path)))
+            quote_file = Path(quote_path)
+            completed.append(("quote", quote_file))
+            if should_upload:
+                print(f"[SCHEDULE] Uploading quote workbook to WorkDrive: {quote_file.name}")
+                upload_file(quote_file, "quote")
 
         if not args.skip_recurring:
             recurring_args: list[str] = []
@@ -144,7 +155,11 @@ def main(argv: Optional[Iterable[str]] = None) -> int:
                 detail_workers=args.detail_workers,
                 extra_args=recurring_args,
             )
-            completed.append(("recurring", Path(recurring_path)))
+            recurring_file = Path(recurring_path)
+            completed.append(("recurring", recurring_file))
+            if should_upload:
+                print(f"[SCHEDULE] Uploading recurring workbook to WorkDrive: {recurring_file.name}")
+                upload_file(recurring_file, "recurring")
 
         if not args.skip_aggregate:
             aggregate_input_dir.mkdir(parents=True, exist_ok=True)
@@ -155,7 +170,11 @@ def main(argv: Optional[Iterable[str]] = None) -> int:
                 start=aggregate_start,
                 end=aggregate_end,
             )
-            completed.append(("aggregate", Path(aggregate_path)))
+            aggregate_file = Path(aggregate_path)
+            completed.append(("aggregate", aggregate_file))
+            if should_upload:
+                print(f"[SCHEDULE] Uploading aggregate workbook to WorkDrive: {aggregate_file.name}")
+                upload_file(aggregate_file, "aggregate")
     except Exception as exc:
         print(f"[SCHEDULE] Run failed: {exc}", file=sys.stderr)
         return 1

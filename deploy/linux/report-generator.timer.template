@@ -1,0 +1,10 @@
+[Unit]
+Description=Run Monthly Report Generator on Day 2
+
+[Timer]
+OnCalendar=*-*-02 __REPORT_TIME__
+Persistent=true
+Unit=report-generator.service
+
+[Install]
+WantedBy=timers.target

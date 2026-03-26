@@ -1,0 +1,14 @@
+[Unit]
+Description=Monthly Report Generator
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=__RUN_USER__
+Group=__RUN_USER__
+WorkingDirectory=__INSTALL_DIR__
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONPATH=__INSTALL_DIR__/src
+Environment=REPORT_GENERATOR_ENV_FILE=__INSTALL_DIR__/.env
+ExecStart=__INSTALL_DIR__/.venv/bin/python -m report_generator.scheduled_run --output-dir __INSTALL_DIR__/output --upload-workdrive
