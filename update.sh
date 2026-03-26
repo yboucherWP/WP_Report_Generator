@@ -4,9 +4,15 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REMOTE="${REMOTE:-origin}"
 BRANCH="${BRANCH:-$(git -C "$SCRIPT_DIR" branch --show-current 2>/dev/null || echo main)}"
+FORCE="${FORCE:-0}"
 
-if [[ -n "$(git -C "$SCRIPT_DIR" status --porcelain)" ]]; then
+if [[ "$FORCE" == "1" ]]; then
+  git -C "$SCRIPT_DIR" fetch "$REMOTE"
+  git -C "$SCRIPT_DIR" reset --hard "$REMOTE/$BRANCH"
+  git -C "$SCRIPT_DIR" clean -fd
+elif [[ -n "$(git -C "$SCRIPT_DIR" status --porcelain)" ]]; then
   echo "Refusing to update because local changes exist in $SCRIPT_DIR." >&2
+  echo "Use FORCE=1 ./update.sh to discard local tracked/untracked changes." >&2
   exit 1
 fi
 

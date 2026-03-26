@@ -8,6 +8,7 @@ ENABLE_SYSTEMD="${ENABLE_SYSTEMD:-1}"
 INSTALL_SYSTEM_PACKAGES="${INSTALL_SYSTEM_PACKAGES:-1}"
 RUN_USER="${RUN_USER:-${SUDO_USER:-$USER}}"
 REPORT_TIME="${REPORT_TIME:-09:00:00}"
+FORCE="${FORCE:-0}"
 
 if [[ -z "$INSTALL_DIR" ]]; then
   if [[ "$(id -u)" -eq 0 ]]; then
@@ -92,6 +93,10 @@ if [[ ! -d "$INSTALL_DIR/.git" ]]; then
   git clone --branch "$BRANCH" "$REPO_URL" "$INSTALL_DIR"
 else
   git -C "$INSTALL_DIR" fetch origin
+  if [[ "$FORCE" == "1" ]]; then
+    git -C "$INSTALL_DIR" reset --hard origin/"$BRANCH"
+    git -C "$INSTALL_DIR" clean -fd
+  fi
   git -C "$INSTALL_DIR" checkout "$BRANCH"
   git -C "$INSTALL_DIR" pull --ff-only origin "$BRANCH"
 fi
