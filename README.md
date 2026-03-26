@@ -104,5 +104,12 @@ If you prefer not to use `systemd`, you can still run the scheduler manually:
 
 ```bash
 cd /opt/report-generator
-PYTHONPATH=src ./.venv/bin/python -m report_generator.scheduled_run --output-dir /opt/report-generator/output --upload-workdrive
+PYTHONPATH=src ./.venv/bin/python -m report_generator.scheduled_run --output-dir /opt/report-generator/output --upload-workdrive --skip-aggregate
 ```
+
+The Linux scheduler is configured to run in this order:
+
+1. Quote
+2. Recurring
+
+It skips the aggregate stage by default.
