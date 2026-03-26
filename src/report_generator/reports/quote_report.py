@@ -607,6 +607,13 @@ def _previous_month_label(today=None) -> str:
     return f"{month_names[prev_day.month]} {prev_day.year}"
 
 
+def _previous_month_key(today=None) -> str:
+    today = today or datetime.now().date()
+    first_of_month = today.replace(day=1)
+    prev_day = first_of_month - timedelta(days=1)
+    return prev_day.strftime("%Y-%m")
+
+
 def fill_template_placeholders(wb, today=None):
     """
     Replace $PREVIOUS_MONTH / $PREIVOUS_MONTH placeholders in the workbook, including sheet titles.
@@ -1507,7 +1514,6 @@ def generate_quote_report(output_dir=None, status_callback=None):
 
     today = datetime.now().date()
     notify("Loading regional data...", 0.05)
-    timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
     regions_gdf = load_regions_gdf()
 
     notify("Authenticating with Zoho...", 0.10)
@@ -1603,7 +1609,7 @@ def generate_quote_report(output_dir=None, status_callback=None):
         out_dir = resource_path()
         out_dir.mkdir(parents=True, exist_ok=True)
 
-    out_path = out_dir / f"Quote_Information_{today.strftime('%Y-%m')}.xlsx"
+    out_path = out_dir / f"Quote_Information_{_previous_month_key(today=today)}.xlsx"
 
     notify("Saving workbook...", 0.95)
     save_report_locally(wb, out_path)

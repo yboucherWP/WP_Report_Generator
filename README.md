@@ -115,3 +115,4 @@ The Linux scheduler is configured to run in this order:
 2. Recurring
 
 It skips the aggregate stage by default.
+Generated filenames use the reporting month, not the execution date. By default the scheduled recurring run labels files for the previous month.

@@ -648,6 +648,17 @@ def _monthly_amount(detail: Dict[str, Any], price_value: float) -> float:
 def _now_local() -> datetime.datetime:
     return datetime.datetime.now(datetime.timezone.utc).astimezone()
 
+
+def _previous_month_end(now: Optional[datetime.datetime] = None) -> datetime.date:
+    current = (now or _now_local()).date()
+    first_of_month = current.replace(day=1)
+    return first_of_month - datetime.timedelta(days=1)
+
+
+def _reporting_month_key(cutoff: Optional[datetime.date] = None) -> str:
+    target = cutoff or _previous_month_end()
+    return target.strftime("%Y-%m")
+
 def _parse_date_value(value: Any) -> Optional[datetime.date]:
     if not value:
         return None
@@ -1384,8 +1395,7 @@ def main(argv: Optional[List[str]] = None, output_dir: Optional[str | Path] = No
     # Hide all tabs except the dashboard.
     hide_non_dashboard_sheets(wb)
 
-    timestamp = _now_local().strftime("%Y-%m-%d_%H-%M-%S")
-    output_filename = f"RecurringReport-{timestamp}.xlsx"
+    output_filename = f"RecurringReport-{_reporting_month_key(cutoff_date)}.xlsx"
     output_path = output_base / output_filename
 
     # Save workbook

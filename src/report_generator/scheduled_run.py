@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import calendar
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Iterable, Optional
 
@@ -38,8 +38,9 @@ def _parse_datetime_arg(raw: Optional[str], *, month_end: bool = False) -> Optio
 
 def _default_cutoff_date(now: Optional[datetime] = None) -> str:
     current = now or _now_local()
-    last_day = calendar.monthrange(current.year, current.month)[1]
-    return f"{current.year:04d}-{current.month:02d}-{last_day:02d}"
+    first_of_month = current.date().replace(day=1)
+    previous_month_end = first_of_month - timedelta(days=1)
+    return previous_month_end.isoformat()
 
 
 def parse_args(argv: Optional[Iterable[str]] = None) -> argparse.Namespace:
