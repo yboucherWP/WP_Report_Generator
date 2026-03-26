@@ -88,7 +88,9 @@ Use Windows Task Scheduler to run `scripts\run_monthly_report.ps1` on the 2nd of
 The repository now includes a Linux-first deployment flow:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/yboucher97/Report_Generator/main/install.sh | bash
+git clone git@github.com:yboucher97/Report_Generator.git /opt/report-generator
+cd /opt/report-generator
+INSTALL_DIR=/opt/report-generator RUN_USER="$USER" REPORT_TIME=09:00:00 ./install.sh
 ```
 
 The installer targets `/opt/report-generator` when run as root, or `$HOME/report-generator` otherwise. It clones the GitHub repo, creates `.venv`, installs Python dependencies, creates `.env` from `.env.example`, and can install a `systemd` timer that runs on the 2nd of each month.

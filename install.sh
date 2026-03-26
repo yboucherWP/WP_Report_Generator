@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPO_URL="${REPO_URL:-https://github.com/yboucher97/Report_Generator.git}"
+REPO_URL="${REPO_URL:-git@github.com:yboucher97/Report_Generator.git}"
 BRANCH="${BRANCH:-main}"
 INSTALL_DIR="${INSTALL_DIR:-}"
 ENABLE_SYSTEMD="${ENABLE_SYSTEMD:-1}"
