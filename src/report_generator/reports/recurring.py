@@ -13,7 +13,7 @@ def run_recurring_report(
     detail_workers: int = 5,
     template: Optional[str | Path] = None,
     extra_args: Optional[Iterable[str]] = None,
-) -> None:
+) -> Path:
     """Execute the recurring report inside the current interpreter."""
     # Import lazily to avoid loading heavy dependencies until needed.
     from . import recurring_report
@@ -37,5 +37,6 @@ def run_recurring_report(
     print(f"[RECURRING] Working directory: {target_dir}")
     print(f"[RECURRING] Arguments: {argv[1:]}")
 
-    recurring_report.main(argv[1:], output_dir=target_dir)
+    result_path = recurring_report.main(argv[1:], output_dir=target_dir)
     print("[RECURRING] Recurring report completed successfully.")
+    return Path(result_path)

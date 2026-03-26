@@ -17,6 +17,7 @@ from tkinter import filedialog, messagebox, ttk
 from typing import Optional
 
 from report_generator.reports import run_quote_report, run_recurring_report
+from report_generator.reports import aggregate_summary as agg_summary
 
 DEFAULT_OUTPUT = Path.home() / "Desktop"
 
@@ -33,6 +34,9 @@ def _child_worker(
     detail_workers: int,
     template: Optional[str],
     extra_args: Optional[list[str]],
+    agg_input_dir: Optional[str],
+    agg_start: Optional[str],
+    agg_end: Optional[str],
     log_queue: mp.Queue,
 ) -> None:
     stream = _QueueStream(log_queue, prefix=f"[{task}] ")
@@ -40,7 +44,11 @@ def _child_worker(
     try:
         with redirect_stdout(stream), redirect_stderr(stream):
             if task == "quote":
-                run_quote_report(output_dir=output_path, extra_args=extra_args or [])
+                run_quote_report(
+                    output_dir=output_path,
+                    extra_args=extra_args or [],
+                )
+                log_queue.put(("complete", task, str(output_path or "")))
             elif task == "recurring":
                 run_recurring_report(
                     output_dir=output_path,
@@ -49,9 +57,16 @@ def _child_worker(
                     template=template,
                     extra_args=extra_args or [],
                 )
+                log_queue.put(("complete", task, str(output_path or "")))
+            elif task == "aggregate":
+                input_dir = Path(agg_input_dir).expanduser() if agg_input_dir else (output_path or Path.cwd())
+                output_file = input_dir / "Aggregate_Filled.xlsx"
+                start_dt = datetime.datetime.fromisoformat(agg_start) if agg_start else None
+                end_dt = datetime.datetime.fromisoformat(agg_end) if agg_end else None
+                result = agg_summary.aggregate_folder(input_dir, output_file, start=start_dt, end=end_dt)
+                log_queue.put(("complete", task, str(result)))
             else:
                 raise ValueError(f"Unknown task: {task}")
-        log_queue.put(("complete", task, str(output_dir or "")))
     except Exception as exc:  # pylint: disable=broad-except
         tb = traceback.format_exc()
         log_queue.put(("error", task, str(exc), tb))
@@ -64,10 +79,13 @@ class _ReportGeneratorApp(tk.Tk):
         self.resizable(False, False)
 
         self.output_path_var = tk.StringVar(value=str(DEFAULT_OUTPUT))
-        self.status_var = tk.StringVar(value="Ready.")
+        self.aggregate_input_var = tk.StringVar(value=str(DEFAULT_OUTPUT))
         now = datetime.datetime.now()
-        self.month_var = tk.StringVar(value=now.strftime("%B"))
-        self.year_var = tk.StringVar(value=str(now.year))
+        self.agg_start_year_var = tk.StringVar(value=str(now.year))
+        self.agg_start_month_var = tk.StringVar(value=f"{now.month:02d}")
+        self.agg_end_year_var = tk.StringVar(value=str(now.year))
+        self.agg_end_month_var = tk.StringVar(value=f"{now.month:02d}")
+        self.status_var = tk.StringVar(value="Ready.")
         self._progress: Optional[ttk.Progressbar] = None
         self.detail_workers_var = tk.StringVar(value="5")  # higher = faster, but watch rate limits
         self._mp_ctx = mp.get_context("spawn")
@@ -87,6 +105,7 @@ class _ReportGeneratorApp(tk.Tk):
 
     def _build_layout(self) -> None:
         padding = {"padx": 12, "pady": 8}
+        now = datetime.datetime.now()
 
         frm = ttk.Frame(self)
         frm.grid(row=0, column=0, sticky="nsew")
@@ -100,24 +119,21 @@ class _ReportGeneratorApp(tk.Tk):
         browse_btn = ttk.Button(frm, text="Browse...", command=self._choose_directory)
         browse_btn.grid(row=0, column=2, sticky="e", **padding)
 
-        months = [datetime.date(2000, m, 1).strftime("%B") for m in range(1, 13)]
-        month_lbl = ttk.Label(frm, text="Include up to month:")
-        month_lbl.grid(row=1, column=0, sticky="w", **padding)
-        month_combo = ttk.Combobox(frm, width=18, values=months, state="readonly", textvariable=self.month_var)
-        month_combo.grid(row=1, column=1, sticky="w", **padding)
-        current_year = datetime.datetime.now().year
-        years = [str(y) for y in range(current_year - 2, current_year + 3)]
-        year_combo = ttk.Combobox(frm, width=8, values=years, state="readonly", textvariable=self.year_var)
-        year_combo.grid(row=1, column=2, sticky="w", **padding)
+        agg_dir_lbl = ttk.Label(frm, text="Aggregate input folder:")
+        agg_dir_lbl.grid(row=1, column=0, sticky="w", **padding)
+        agg_dir_entry = ttk.Entry(frm, width=50, textvariable=self.aggregate_input_var)
+        agg_dir_entry.grid(row=1, column=1, sticky="ew", **padding)
+        agg_dir_btn = ttk.Button(frm, text="Browse...", command=self._choose_aggregate_directory)
+        agg_dir_btn.grid(row=1, column=2, sticky="e", **padding)
 
         workers_lbl = ttk.Label(frm, text="Detail workers (recurring):")
-        workers_lbl.grid(row=2, column=0, sticky="w", **padding)
+        workers_lbl.grid(row=3, column=0, sticky="w", **padding)
         workers_entry = ttk.Entry(frm, width=10, textvariable=self.detail_workers_var)
-        workers_entry.grid(row=2, column=1, sticky="w", **padding)
+        workers_entry.grid(row=3, column=1, sticky="w", **padding)
         workers_help = ttk.Button(frm, text="?", width=3, command=self._show_detail_workers_help)
-        workers_help.grid(row=2, column=2, sticky="w", **padding)
+        workers_help.grid(row=3, column=2, sticky="w", **padding)
 
-        ttk.Separator(frm, orient="horizontal").grid(row=3, column=0, columnspan=3, sticky="ew", padx=12, pady=(4, 12))
+        ttk.Separator(frm, orient="horizontal").grid(row=2, column=0, columnspan=3, sticky="ew", padx=12, pady=(4, 12))
 
         quote_btn = ttk.Button(frm, text="Run Quote Report", command=lambda: self._run_task("quote"))
         quote_btn.grid(row=4, column=0, columnspan=3, sticky="ew", **padding)
@@ -125,18 +141,32 @@ class _ReportGeneratorApp(tk.Tk):
         recurring_btn = ttk.Button(frm, text="Run Recurring Report", command=lambda: self._run_task("recurring"))
         recurring_btn.grid(row=5, column=0, columnspan=3, sticky="ew", **padding)
 
+        # Aggregate date range (calendar-like selection via dropdowns)
+        ttk.Label(frm, text="Aggregate start (YYYY-MM):").grid(row=6, column=0, sticky="w", **padding)
+        years = [str(y) for y in range(now.year - 5, now.year + 6)]
+        months = [f"{m:02d}" for m in range(1, 13)]
+        ttk.Combobox(frm, width=6, values=years, state="readonly", textvariable=self.agg_start_year_var).grid(row=6, column=1, sticky="w", **padding)
+        ttk.Combobox(frm, width=4, values=months, state="readonly", textvariable=self.agg_start_month_var).grid(row=6, column=2, sticky="w", **padding)
+
+        ttk.Label(frm, text="Aggregate end (YYYY-MM):").grid(row=7, column=0, sticky="w", **padding)
+        ttk.Combobox(frm, width=6, values=years, state="readonly", textvariable=self.agg_end_year_var).grid(row=7, column=1, sticky="w", **padding)
+        ttk.Combobox(frm, width=4, values=months, state="readonly", textvariable=self.agg_end_month_var).grid(row=7, column=2, sticky="w", **padding)
+
+        aggregate_btn = ttk.Button(frm, text="Aggregate Reports", command=lambda: self._run_task("aggregate"))
+        aggregate_btn.grid(row=8, column=0, columnspan=3, sticky="ew", **padding)
+
         self._cancel_btn = ttk.Button(frm, text="Cancel", command=self._cancel_task, state="disabled")
-        self._cancel_btn.grid(row=6, column=0, columnspan=3, sticky="ew", **padding)
+        self._cancel_btn.grid(row=9, column=0, columnspan=3, sticky="ew", **padding)
 
         self._progress = ttk.Progressbar(frm, mode="indeterminate")
-        self._progress.grid(row=7, column=0, columnspan=3, sticky="ew", padx=12, pady=(0, 6))
+        self._progress.grid(row=10, column=0, columnspan=3, sticky="ew", padx=12, pady=(0, 6))
 
         status_lbl = ttk.Label(frm, textvariable=self.status_var, anchor="w")
-        status_lbl.grid(row=8, column=0, columnspan=3, sticky="ew", padx=12, pady=(6, 12))
+        status_lbl.grid(row=11, column=0, columnspan=3, sticky="ew", padx=12, pady=(6, 12))
 
         log_frame = ttk.LabelFrame(frm, text="Activity Log")
-        log_frame.grid(row=9, column=0, columnspan=3, sticky="nsew", padx=12, pady=(0, 12))
-        frm.rowconfigure(9, weight=1)
+        log_frame.grid(row=12, column=0, columnspan=3, sticky="nsew", padx=12, pady=(0, 12))
+        frm.rowconfigure(12, weight=1)
         log_frame.columnconfigure(0, weight=1)
         log_frame.rowconfigure(0, weight=1)
 
@@ -179,6 +209,12 @@ class _ReportGeneratorApp(tk.Tk):
         if directory:
             self.output_path_var.set(directory)
 
+    def _choose_aggregate_directory(self) -> None:
+        initial = Path(self.aggregate_input_var.get()).expanduser()
+        directory = filedialog.askdirectory(initialdir=initial, title="Select aggregate input folder")
+        if directory:
+            self.aggregate_input_var.set(directory)
+
     def _show_detail_workers_help(self) -> None:
         message = (
             "Detail workers = number of concurrent API requests when fetching recurring "
@@ -188,21 +224,18 @@ class _ReportGeneratorApp(tk.Tk):
         messagebox.showinfo("Detail workers", message)
 
     def _build_recurring_extra_args(self) -> list[str]:
-        """Build CLI extras for recurring based on month/year selection."""
-        try:
-            month_num = datetime.datetime.strptime(self.month_var.get(), "%B").month
-            year_val = int(self.year_var.get())
-            last_day = calendar.monthrange(year_val, month_num)[1]
-            cutoff = f"{year_val:04d}-{month_num:02d}-{last_day:02d}"
-            return ["--max-start-date", cutoff]
-        except Exception:
-            return []
+        """Build CLI extras for recurring using the current month cutoff."""
+        now = datetime.datetime.now()
+        last_day = calendar.monthrange(now.year, now.month)[1]
+        cutoff = f"{now.year:04d}-{now.month:02d}-{last_day:02d}"
+        return ["--max-start-date", cutoff]
 
     def _run_task(self, task: str) -> None:
         if self._worker_proc and self._worker_proc.is_alive():  # type: ignore[union-attr]
             messagebox.showwarning("Report Generator", "A report is already running. Please wait or cancel it first.")
             return
 
+        detail_workers = 1
         try:
             detail_workers = int(self.detail_workers_var.get())
         except ValueError:
@@ -231,6 +264,33 @@ class _ReportGeneratorApp(tk.Tk):
         if task == "recurring":
             cutoff_args = self._build_recurring_extra_args()
             extra_args.extend(cutoff_args)
+
+        agg_input_dir = self.aggregate_input_var.get().strip()
+        agg_start_iso = ""
+        agg_end_iso = ""
+        if task == "aggregate":
+            try:
+                agg_start = datetime.datetime(
+                    int(self.agg_start_year_var.get()),
+                    int(self.agg_start_month_var.get()),
+                    1,
+                )
+                agg_end = datetime.datetime(
+                    int(self.agg_end_year_var.get()),
+                    int(self.agg_end_month_var.get()),
+                    1,
+                )
+            except Exception:
+                messagebox.showerror("Report Generator", "Invalid aggregate start/end date.")
+                self._finish_task()
+                return
+            if not agg_input_dir or not Path(agg_input_dir).expanduser().is_dir():
+                messagebox.showerror("Report Generator", "Please select a valid aggregate input folder.")
+                self._finish_task()
+                return
+            agg_start_iso = agg_start.isoformat()
+            agg_end_iso = agg_end.isoformat()
+
         worker = self._mp_ctx.Process(
             target=_child_worker,
             args=(
@@ -240,6 +300,9 @@ class _ReportGeneratorApp(tk.Tk):
                 detail_workers,
                 template,
                 extra_args,
+                agg_input_dir,
+                agg_start_iso,
+                agg_end_iso,
                 self._log_queue,
             ),
         )
@@ -387,3 +450,12 @@ class _QueueStream:
 
     def flush(self) -> None:
         return
+
+
+def main() -> None:
+    mp.freeze_support()
+    launch_gui()
+
+
+if __name__ == "__main__":
+    main()

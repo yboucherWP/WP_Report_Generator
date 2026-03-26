@@ -27,6 +27,26 @@ $env:PYTHONPATH="$PWD\src"
 python -m report_generator
 ```
 
+## Run headless for automation
+
+```powershell
+$env:PYTHONPATH="$PWD\src"
+python -m report_generator.scheduled_run --output-dir "$env:USERPROFILE\Documents\ReportGeneratorOutput"
+```
+
+Skip automatically unless the local day-of-month is the 2nd:
+
+```powershell
+$env:PYTHONPATH="$PWD\src"
+python -m report_generator.scheduled_run --output-dir "$env:USERPROFILE\Documents\ReportGeneratorOutput" --only-on-day 2
+```
+
+Windows wrapper script:
+
+```powershell
+.\scripts\run_monthly_report.ps1
+```
+
 ## Configure secrets (.env)
 
 Copy `.env.example` to `.env` (do **not** commit `.env`) and fill:
@@ -49,3 +69,7 @@ pyinstaller --onefile --name "Report Generator" --add-data "resources;resources"
 ```
 
 The binary appears under `dist/Report Generator.exe` with the same UI as the CLI. Keep `.env` beside the exe. If you edit code, rebuild before redistributing.
+
+## Schedule on Windows
+
+Use Windows Task Scheduler to run `scripts\run_monthly_report.ps1` on the 2nd of each month. The script uses `.venv\Scripts\python.exe` when available, falls back to `python`, sets `PYTHONPATH`, and only performs work on day 2.

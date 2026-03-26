@@ -97,15 +97,13 @@ def _request_with_retry(
 # Static mappings
 # ==============================
 SHEET_STAGE_FILTERS = {
-    "Ouvert": ["Sent", "Draft", "On Hold"],
-    "Tout le mois precedent": None,
-    "Perdu": ["Refused"],
-    "Accepte": ["Accepted"],
-    "Facture": None,  # matches sheet named Facture after normalization
-    "Cumulatif Ouvert": ["Sent_FY", "Draft_FY", "On Hold_FY"],
-    "Cumulatif Facture": None,  # matches sheet named Cumulatif Facture after normalization
-    "Cumulatif Perdu": ["Refused"],
-    "Cumulatif Accepte": ["Accepted_FY"]
+    "Tout Ouvert": None,
+    "Tout le mois $PREVIOUS_MONTH": None,
+    "Ouvert $PREVIOUS_MONTH": None,
+    "Perdu $PREVIOUS_MONTH": None,
+    "Accept\u00e9 $PREVIOUS_MONTH": None,
+    "Factur\u00e9 $PREVIOUS_MONTH": None,
+    "Accept\u00e9 NF $PREVIOUS_MONTH": None,
 }
 
 
@@ -403,39 +401,33 @@ TOTAL_REGION_KEY = normalize_label("Total general")
 DEVIS_NO_MATCH_KEY = normalize_label("No Match")
 DEVIS_MATCH_KEYS = [key for key in DEVIS_ROW_BY_KEY if key != DEVIS_NO_MATCH_KEY]
 SHEET_STAGE_FILTERS_NORM = {normalize_label(k): v for k, v in SHEET_STAGE_FILTERS.items()}
-SHEET_KEY_OUVERT = normalize_label("Ouvert")
-SHEET_KEY_ACCEPT = normalize_label("Accepte")
-SHEET_KEY_PERDU = normalize_label("Perdu")
-SHEET_KEY_FACTURE = normalize_label("Facture")
-SHEET_KEY_CUM_OUVERT = normalize_label("Cumulatif Ouvert")
-SHEET_KEY_CUM_FACTURE = normalize_label("Cumulatif Facture")
-SHEET_KEY_CUM_ACCEPT = normalize_label("Cumulatif Accepte")
-SHEET_KEY_CUM_PERDU = normalize_label("Cumulatif Perdu")
-SHEET_KEY_TOUT_MOIS = normalize_label("Tout le mois precedent")
+SHEET_KEY_TOUT_OUVERT = normalize_label("Tout Ouvert")
+SHEET_KEY_TOUT_MOIS = normalize_label("Tout le mois $PREVIOUS_MONTH")
+SHEET_KEY_OUVERT_PREV = normalize_label("Ouvert $PREVIOUS_MONTH")
+SHEET_KEY_PERDU_PREV = normalize_label("Perdu $PREVIOUS_MONTH")
+SHEET_KEY_ACCEPT_PREV = normalize_label("Accept\u00e9 $PREVIOUS_MONTH")
+SHEET_KEY_FACTURE_PREV = normalize_label("Factur\u00e9 $PREVIOUS_MONTH")
+SHEET_KEY_ACCEPT_NF_PREV = normalize_label("Accept\u00e9 NF $PREVIOUS_MONTH")
 
 # Titles/descriptions used when building sheets in-code (no external template needed)
 SHEET_TITLE_MAP = {
-    "Ouvert": "Ouvert",
-    "Tout le mois precedent": "Tout le mois pr\u00e9c\u00e9dent",
-    "Perdu": "Perdu",
-    "Accepte": "Accept\u00e9",
-    "Facture": "Factur\u00e9",
-    "Cumulatif Ouvert": "Cumulatif Ouvert",
-    "Cumulatif Facture": "Cumulatif Factur\u00e9",
-    "Cumulatif Perdu": "Cumulatif Perdu",
-    "Cumulatif Accepte": "Cumulatif Accept\u00e9",
+    "Tout Ouvert": "Tout Ouvert",
+    "Tout le mois $PREVIOUS_MONTH": "Tout le mois $PREVIOUS_MONTH",
+    "Ouvert $PREVIOUS_MONTH": "Ouvert $PREVIOUS_MONTH",
+    "Perdu $PREVIOUS_MONTH": "Perdu $PREVIOUS_MONTH",
+    "Accept\u00e9 $PREVIOUS_MONTH": "Accept\u00e9 $PREVIOUS_MONTH",
+    "Factur\u00e9 $PREVIOUS_MONTH": "Factur\u00e9 $PREVIOUS_MONTH",
+    "Accept\u00e9 NF $PREVIOUS_MONTH": "Accept\u00e9 NF $PREVIOUS_MONTH",
 }
 
 SHEET_DESCRIPTION_MAP = {
-    "Tout le mois precedent": "Tous les nouveaux devis du mois pr\u00e9c\u00e9dent peut importe le statut",
-    "Ouvert": "Tous les devis avec status ouvert depuis le d\u00e9but",
-    "Cumulatif Ouvert": "Tous les devis avec status ouvert de l'ann\u00e9e fiscale",
-    "Perdu": "Tous les devis perdu du mois pr\u00e9c\u00e9dant",
-    "Cumulatif Perdu": "Tous les devis perdu durant l'ann\u00e9e fiscale",
-    "Accepte": "Devis accept\u00e9 dans le mois pr\u00e9cedant peut importe la date de cr\u00e9ation du devis",
-    "Cumulatif Accepte": "Devis accept\u00e9 durant l'ann\u00e9e fiscale",
-    "Facture": "Devis Factur\u00e9 dans le mois pr\u00e9c\u00e9dant",
-    "Cumulatif Facture": "Devis Factur\u00e9 durant l'ann\u00e9e fiscale",
+    "Tout le mois $PREVIOUS_MONTH": "Tous les nouveaux devis du mois pr\u00e9c\u00e9dent peut importe le statut",
+    "Ouvert $PREVIOUS_MONTH": "Tous les devis ouverts du mois pr\u00e9c\u00e9dent",
+    "Tout Ouvert": "Tous les devis avec status ouvert depuis le d\u00e9but",
+    "Perdu $PREVIOUS_MONTH": "Tous les devis perdu du mois pr\u00e9c\u00e9dant",
+    "Accept\u00e9 $PREVIOUS_MONTH": "Devis accept\u00e9 dans le mois pr\u00e9cedant peut importe la date de cr\u00e9ation du devis",
+    "Factur\u00e9 $PREVIOUS_MONTH": "Devis Factur\u00e9 dans le mois pr\u00e9c\u00e9dant",
+    "Accept\u00e9 NF $PREVIOUS_MONTH": "Devis accept\u00e9 non factur\u00e9 dans le mois pr\u00e9c\u00e9dant",
 }
 
 BUILDING_TYPE_ROWS = [
@@ -615,28 +607,27 @@ def _previous_month_label(today=None) -> str:
     return f"{month_names[prev_day.month]} {prev_day.year}"
 
 
-def _fiscal_year_label(today=None) -> str:
+def fill_template_placeholders(wb, today=None):
     """
-    Fiscal year starts Nov 1 and ends Oct 31.
-    Label format: YYYY-YYYY (start-end).
-    """
-    today = today or datetime.now().date()
-    start_year = today.year if today.month >= 11 else today.year - 1
-    end_year = start_year + 1
-    return f"{start_year}-{end_year}"
-
-
-def fill_template_placeholders(wb, today=None, fiscal_year_override: str | None = None):
-    """
-    Replace $PREVIOUS_MONTH / $PREIVOUS_MONTH and $FISCAL_YEAR placeholders in the workbook.
+    Replace $PREVIOUS_MONTH / $PREIVOUS_MONTH placeholders in the workbook, including sheet titles.
+    Returns the token map used for substitution.
     """
     prev_label = _previous_month_label(today=today)
-    fy_label = fiscal_year_override or _fiscal_year_label(today=today)
     tokens = {
         "$PREVIOUS_MONTH": prev_label,
         "$PREIVOUS_MONTH": prev_label,  # template typo
-        "$FISCAL_YEAR": fy_label,
     }
+
+    # Update sheet titles first so downstream matching can use the resolved names.
+    for ws in list(wb.worksheets):
+        new_title = ws.title
+        for token, replacement in tokens.items():
+            if token in new_title:
+                new_title = new_title.replace(token, replacement)
+        if new_title != ws.title:
+            ws.title = new_title
+
+    # Update cell contents.
     for ws in wb.worksheets:
         for row in ws.iter_rows():
             for cell in row:
@@ -648,6 +639,7 @@ def fill_template_placeholders(wb, today=None, fiscal_year_override: str | None 
                             new_val = new_val.replace(token, replacement)
                     if new_val != val:
                         cell.value = new_val
+    return tokens
 
 
 def _populate_building_types(ws):
@@ -753,6 +745,7 @@ def _populate_type_de_devis(ws):
     ws[f"D{total_row}"] = f"=SUM(D{min_row}:D{max_row})"
     ws[f"F{total_row}"] = f"=SUM(F{min_row}:F{max_row})"
     ws[f"G{total_row}"] = f"=SUM(G{min_row}:G{max_row})"
+    ws[f"I{total_row}"] = f"=SUM(I{min_row}:I{max_row})"
 
 
 def _build_quote_sheet(ws, description: str):
@@ -769,7 +762,7 @@ def _build_quote_sheet(ws, description: str):
     ws["J3"] = "Nombre total de porte unique"
     ws["K3"] = 0
     ws["J4"] = "Nombre total de Devis"
-    ws["J6"] = "Ouvert = Sent, Draft, On Hold"
+    ws["J6"] = "Tout Ouvert = Sent, Draft, On Hold"
     ws["J7"] = "Perdu = Refused"
     ws["J8"] = "Factur\u00e9 = Factur\u00e9, Pay\u00e9, Install\u00e9"
 
@@ -935,33 +928,29 @@ def fetch_all_quotes_by_cvid(token, cvid):
     return out
 
 
-# --- wrappers for your various custom view IDs ---
-def fetch_all_quotes(token): return fetch_all_quotes_by_cvid(token, _settings()["custom_view_id"])
+    # --- wrappers for your various custom view IDs ---
 def fetch_all_quotes_ALL_OPENED(token): return fetch_all_quotes_by_cvid(token, "4143382000180992003")
-def fetch_all_quotes_ALL_OPENED_FY(token): return fetch_all_quotes_by_cvid(token, "4143382000184204040")
-def fetch_all_quotes_ALL_ACCEPTED(token): return fetch_all_quotes_by_cvid(token, "4143382000181048143")
-def fetch_all_quotes_ALL_ACCEPTED_FY(token): return fetch_all_quotes_by_cvid(token, "4143382000184204072")
-def fetch_all_quotes_LOST(token): return fetch_all_quotes_by_cvid(token, "4143382000181048190")
-def fetch_all_quotes_LOST_FY(token): return fetch_all_quotes_by_cvid(token, "4143382000184204091")
-def fetch_all_quotes_INVOICED_FY(token): return fetch_all_quotes_by_cvid(token, "4143382000188895050")
+def fetch_all_quotes_OPEN_Previous_Month(token): return fetch_all_quotes_by_cvid(token, "4143382000197497126")
+def fetch_all_quotes_ALL_ACCEPTED_Previous_Month(token): return fetch_all_quotes_by_cvid(token, "4143382000181048143")
+def fetch_all_quotes_ACCEPTED_NF(token): return fetch_all_quotes_by_cvid(token, "4143382000197497231")
+def fetch_all_quotes_REFUSED_Previous_Month(token): return fetch_all_quotes_by_cvid(token, "4143382000181048190")
+def fetch_all_quotes_ALL_Previous_Month(token): return fetch_all_quotes_by_cvid(token, "4143382000171993688")
 def fetch_all_quotes_INVOICED(token): return fetch_all_quotes_by_cvid(token, "4143382000188683063")
 
 
 def fetch_all_subsets(token):
     fetch_map = {
-        "all": fetch_all_quotes,
-        "opened": fetch_all_quotes_ALL_OPENED,
-        "opened_fy": fetch_all_quotes_ALL_OPENED_FY,
-        "accepted": fetch_all_quotes_ALL_ACCEPTED,
-        "accepted_fy": fetch_all_quotes_ALL_ACCEPTED_FY,
-        "invoiced": fetch_all_quotes_INVOICED,
-        "invoiced_fy": fetch_all_quotes_INVOICED_FY,
-        "lost": fetch_all_quotes_LOST,
-        "lost_fy": fetch_all_quotes_LOST_FY,
+        "all_prev_month": (fetch_all_quotes_ALL_Previous_Month, (token,)),
+        "opened": (fetch_all_quotes_ALL_OPENED, (token,)),
+        "opened_prev_month": (fetch_all_quotes_OPEN_Previous_Month, (token,)),
+        "accepted_prev_month": (fetch_all_quotes_ALL_ACCEPTED_Previous_Month, (token,)),
+        "accepted_nf_prev_month": (fetch_all_quotes_ACCEPTED_NF, (token,)),
+        "invoiced_prev_month": (fetch_all_quotes_INVOICED, (token,)),
+        "refused_prev_month": (fetch_all_quotes_REFUSED_Previous_Month, (token,)),
     }
     results = {}
     with ThreadPoolExecutor(max_workers=len(fetch_map)) as ex:
-        futures = {name: ex.submit(func, token) for name, func in fetch_map.items()}
+        futures = {name: ex.submit(func, *args) for name, (func, args) in fetch_map.items()}
         for name, fut in futures.items():
             results[name] = fut.result()
     return results
@@ -1144,6 +1133,58 @@ def round_percent_tenths(numerators, denom, keys, prefer_key=None):
 def percent_fmt(cell):
     cell.number_format = '0.0"%"'
 
+CACHE_SUMMARY_ENABLED = str(os.getenv("QUOTE_CACHE_SUMMARY", "1")).lower() not in {"0", "false", "no"}
+
+
+def _to_number(val) -> float:
+    try:
+        return float(val or 0)
+    except Exception:
+        return 0.0
+
+
+def _fill_summary_cache(ws):
+    """
+    Compute and write numeric values for totals/ratios that are otherwise Excel formulas.
+    This ensures downstream aggregation sees evaluated numbers without opening in Excel.
+    """
+    existing_j15 = ws["J15"].value
+    # If the user/template already has a numeric J15, keep it.
+    try:
+        if isinstance(existing_j15, (int, float)) and existing_j15 != 0:
+            return
+        if isinstance(existing_j15, str) and not existing_j15.strip().startswith("="):
+            parsed = float(existing_j15.replace(",", "").replace("$", "").strip())
+            if parsed != 0:
+                return
+    except Exception:
+        pass
+
+    total_amount = sum(_to_number(ws[f"F{r}"].value) for r in range(2, 12))
+    ws["F12"] = total_amount
+
+    h_values = {}
+    for row in range(15, 20):
+        pct = _to_number(ws[f"F{row}"].value)
+        pct_fraction = pct / 100.0 if pct > 1 else pct
+        h_val = pct_fraction * total_amount
+        h_values[row] = h_val
+        ws[f"H{row}"] = h_val
+
+    d20 = sum(_to_number(ws[f"D{r}"].value) for r in range(15, 20))
+    e20 = sum(_to_number(ws[f"E{r}"].value) for r in range(15, 20))
+    h20 = sum(h_values.get(r, 0.0) for r in range(16, 20))
+    ws["D20"] = d20
+    ws["E20"] = e20
+    ws["H20"] = h20
+    ws["F20"] = sum(_to_number(ws[f"F{r}"].value) for r in range(15, 20))
+    ws["G20"] = sum(_to_number(ws[f"G{r}"].value) for r in range(15, 20))
+
+    # Only overwrite J15 if it was a formula/blank.
+    if isinstance(existing_j15, str) and existing_j15.strip().startswith("="):
+        ws["J15"] = round(h20 / e20, 0) if e20 else 0.0
+    ws["K15"] = round(e20 / d20, 0) if d20 else 0.0
+
 # ==============================
 # Aggregation + writing
 # ==============================
@@ -1296,6 +1337,9 @@ def write_sheet(ws, agg):
     ws["K3"] = agg["total_units"]            # Units
     ws["K4"] = agg["subset_len"]             # # of quotes
 
+    total_amount = sum(agg["type_amounts"].values())
+    ws["F12"] = total_amount
+
     # --- Unit ranges block (counts, units, percentages) ---
     unit_labels = list(unit_range_map.keys())
     unit_keys_norm = [normalize_label(label) for label in unit_labels]
@@ -1307,16 +1351,32 @@ def write_sheet(ws, agg):
     pct_units = round_percent_tenths(unit_sums, denom_units, unit_keys_norm, prefer_key=UNIT_ZERO_KEY)
     pct_sites = round_percent_tenths(site_counts, denom_sites, unit_keys_norm, prefer_key=UNIT_ZERO_KEY)
 
+    h_values = {}
     for label, row in unit_range_map.items():
         key_norm = normalize_label(label)
         cnt = agg["unit_range_counts"].get(key_norm, 0)
         sm = agg["unit_range_sums"].get(key_norm, 0)
+        pct_units_val = pct_units.get(key_norm, 0.0)
         ws[f"D{row}"] = cnt
         ws[f"E{row}"] = sm
-        ws[f"F{row}"] = pct_units.get(key_norm, 0.0)
+        ws[f"F{row}"] = pct_units_val
         ws[f"G{row}"] = pct_sites.get(key_norm, 0.0)
         percent_fmt(ws[f"F{row}"])
         percent_fmt(ws[f"G{row}"])
+        h_val = (pct_units_val / 100.0) * total_amount if total_amount else 0.0
+        ws[f"H{row}"] = h_val
+        h_values[row] = h_val
+
+    d20 = sum(site_counts)
+    e20 = sum(unit_sums)
+    h20 = sum(h_values.get(r, 0.0) for r in range(16, 20))
+    ws["D20"] = d20
+    ws["E20"] = e20
+    ws["H20"] = h20
+    ws["F20"] = sum(pct_units.values())
+    ws["G20"] = sum(pct_sites.values())
+    ws["J15"] = round(h20 / e20, 0) if e20 else 0.0
+    ws["K15"] = round(e20 / d20, 0) if d20 else 0.0
 
     # --- Building type block (by labels already present in col C rows 4..11) ---
     rows_bt, labels_bt, counts_bt, fees_bt = [], [], [], []
@@ -1385,6 +1445,8 @@ def write_sheet(ws, agg):
     devis_units_amount_list = [agg.get("devis_units_amount", {}).get(key, 0.0) for key in devis_keys_norm]
     denom_devis = sum(devis_counts_list)
     pct_devis = round_percent_tenths(devis_counts_list, denom_devis, devis_keys_norm, prefer_key=DEVIS_NO_MATCH_KEY)
+    min_row = min(type_de_devis_map.values())
+    max_row = max(type_de_devis_map.values())
 
     total_devis_count = 0
     total_devis_amount = 0.0
@@ -1405,10 +1467,6 @@ def write_sheet(ws, agg):
         ws[f"E{row}"] = units
         ws[f"F{row}"] = amount
         ws[f"G{row}"] = pct_devis.get(key_norm, 0.0)
-        if label == "Nouvelle Installation":
-            target_quotes = agg.get("devis_target_quotes", {}).get(key_norm)
-            if target_quotes is not None:
-                ws[f"J{row}"] = target_quotes
         if row != type_de_devis_map.get("No Match"):
             ws[f"I{row}"] = unit_amount
         percent_fmt(ws[f"G{row}"])
@@ -1418,6 +1476,11 @@ def write_sheet(ws, agg):
     ws[f"F{total_row}"] = total_devis_amount
     ws[f"G{total_row}"] = 100.0 if total_devis_count > 0 else 0.0
     percent_fmt(ws[f"G{total_row}"])
+    ws[f"I{total_row}"] = f"=SUM(I{min_row}:I{max_row})"
+    ws[f"I{total_row}"].number_format = "$#,##0.00"
+
+    if CACHE_SUMMARY_ENABLED:
+        _fill_summary_cache(ws)
 
 def save_report_locally(wb, out):
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -1427,7 +1490,7 @@ def save_report_locally(wb, out):
 # ==============================
 # Main
 # ==============================
-def generate_quote_report(output_dir=None, status_callback=None, fiscal_year_override: str | None = None):
+def generate_quote_report(output_dir=None, status_callback=None):
     """Run the quote report workflow and return the output path."""
 
     def notify(message, progress=None):
@@ -1443,7 +1506,6 @@ def generate_quote_report(output_dir=None, status_callback=None, fiscal_year_ove
                 pass
 
     today = datetime.now().date()
-    is_december = today.month == 12
     notify("Loading regional data...", 0.05)
     timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
     regions_gdf = load_regions_gdf()
@@ -1454,22 +1516,13 @@ def generate_quote_report(output_dir=None, status_callback=None, fiscal_year_ove
     notify("Fetching quote subsets from Zoho...", 0.25)
     subsets = fetch_all_subsets(token)
     notify("Quote subsets fetched.", 0.30)
-    all_quotes = subsets["all"]
+    all_quotes = subsets["all_prev_month"]
     all_quotes_OPENED = subsets["opened"]
-    all_quotes_OPENED_FY = subsets["opened_fy"]
-    all_quotes_ACCEPTED = subsets["accepted"]
-    all_quotes_ACCEPTED_FY = subsets["accepted_fy"]
-    all_quotes_INVOICED = subsets["invoiced"]
-    all_quotes_INVOICED_FY = subsets["invoiced_fy"]
-    all_quotes_LOST = subsets["lost"]
-    all_quotes_LOST_FY = subsets["lost_fy"]
-    refused_only = ["Refused"]
-    all_quotes_LOST = _filter_quotes_by_stage(all_quotes_LOST, refused_only)
-    all_quotes_LOST_FY = _filter_quotes_by_stage(all_quotes_LOST_FY, refused_only)
-    if is_december:
-        all_quotes_LOST_FY = _merge_quotes_unique(all_quotes_LOST_FY, all_quotes_LOST)
-        all_quotes_ACCEPTED_FY = _merge_quotes_unique(all_quotes_ACCEPTED_FY, all_quotes_ACCEPTED)
-        all_quotes_INVOICED_FY = _merge_quotes_unique(all_quotes_INVOICED_FY, all_quotes_INVOICED)
+    all_quotes_OPENED_PREV = subsets["opened_prev_month"]
+    all_quotes_ACCEPTED_PREV = subsets["accepted_prev_month"]
+    all_quotes_ACCEPTED_NF_PREV = subsets["accepted_nf_prev_month"]
+    all_quotes_INVOICED_PREV = subsets["invoiced_prev_month"]
+    all_quotes_REFUSED_PREV = subsets["refused_prev_month"]
 
     notify("Collecting quote and deal identifiers...", 0.35)
     quote_ids = set()
@@ -1505,32 +1558,27 @@ def generate_quote_report(output_dir=None, status_callback=None, fiscal_year_ove
     notify("Loading Excel template...", 0.65)
     template_path = get_template_path()
     wb = load_workbook(template_path)
-    fill_template_placeholders(wb, today=today, fiscal_year_override=fiscal_year_override)
+    tokens = fill_template_placeholders(wb, today=today)
+    subset_by_label = {
+        "Tout Ouvert": all_quotes_OPENED,
+        "Tout le mois $PREVIOUS_MONTH": all_quotes,
+        "Ouvert $PREVIOUS_MONTH": all_quotes_OPENED_PREV,
+        "Accepté $PREVIOUS_MONTH": all_quotes_ACCEPTED_PREV,
+        "Accepté NF $PREVIOUS_MONTH": all_quotes_ACCEPTED_NF_PREV,
+        "Facturé $PREVIOUS_MONTH": all_quotes_INVOICED_PREV,
+        "Perdu $PREVIOUS_MONTH": all_quotes_REFUSED_PREV,
+    }
 
     sheet_tasks = []
     for sheet_label in SHEET_STAGE_FILTERS.keys():
-        sheet_norm = normalize_label(sheet_label)
+        sheet_label_resolved = sheet_label
+        for token, replacement in tokens.items():
+            sheet_label_resolved = sheet_label_resolved.replace(token, replacement)
+        sheet_norm = normalize_label(sheet_label_resolved)
         target_sheet = next((name for name in wb.sheetnames if normalize_label(name) == sheet_norm), None)
         if not target_sheet:
             continue
-        if sheet_norm == SHEET_KEY_OUVERT:
-            subset = all_quotes_OPENED
-        elif sheet_norm == SHEET_KEY_ACCEPT:
-            subset = all_quotes_ACCEPTED
-        elif sheet_norm == SHEET_KEY_FACTURE:
-            subset = all_quotes_INVOICED
-        elif sheet_norm == SHEET_KEY_PERDU:
-            subset = all_quotes_LOST
-        elif sheet_norm == SHEET_KEY_CUM_OUVERT:
-            subset = all_quotes_OPENED_FY
-        elif sheet_norm == SHEET_KEY_CUM_FACTURE:
-            subset = all_quotes_INVOICED_FY
-        elif sheet_norm == SHEET_KEY_CUM_ACCEPT:
-            subset = all_quotes_ACCEPTED_FY
-        elif sheet_norm == SHEET_KEY_CUM_PERDU:
-            subset = all_quotes_LOST_FY
-        else:
-            subset = all_quotes
+        subset = subset_by_label.get(sheet_label, all_quotes)
         sheet_tasks.append((target_sheet, subset))
 
     sheet_count = len(sheet_tasks)
@@ -1555,7 +1603,7 @@ def generate_quote_report(output_dir=None, status_callback=None, fiscal_year_ove
         out_dir = resource_path()
         out_dir.mkdir(parents=True, exist_ok=True)
 
-    out_path = out_dir / f"Quote_Information_{timestamp}.xlsx"
+    out_path = out_dir / f"Quote_Information_{today.strftime('%Y-%m')}.xlsx"
 
     notify("Saving workbook...", 0.95)
     save_report_locally(wb, out_path)

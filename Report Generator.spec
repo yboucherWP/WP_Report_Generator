@@ -1,11 +1,19 @@
 # -*- mode: python ; coding: utf-8 -*-
 
+from pathlib import Path
+
+
+project_root = Path.cwd()
+datas = [('resources', 'resources')]
+dotenv_file = project_root / '.env'
+if dotenv_file.exists():
+    datas.append((str(dotenv_file), '.'))
 
 a = Analysis(
     ['src\\main.py'],
     pathex=[],
     binaries=[],
-    datas=[('resources', 'resources')],
+    datas=datas,
     hiddenimports=[
         'report_generator.reports.quote_report',
         'report_generator.reports.recurring_report',

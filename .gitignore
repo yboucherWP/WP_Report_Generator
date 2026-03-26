@@ -25,6 +25,8 @@ Thumbs.db
 # Logs / temp
 *.log
 temp.txt
+sample.json
+products.json
 
 # Generated binaries / outputs
 ReportGenerator-exe-unpacked/

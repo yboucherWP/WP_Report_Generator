@@ -866,7 +866,7 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
                    help="Concurrent requests for per-invoice details (default: 5).")
     return p.parse_args(argv)
 
-def main(argv: Optional[List[str]] = None, output_dir: Optional[str | Path] = None):
+def main(argv: Optional[List[str]] = None, output_dir: Optional[str | Path] = None) -> Path:
     args = parse_args(argv)
 
     if not 1 <= args.per_page <= 200:
@@ -1423,6 +1423,7 @@ def main(argv: Optional[List[str]] = None, output_dir: Optional[str | Path] = No
         f"[{now_local:%Y-%m-%d %H:%M:%S %Z}] Retrieved {len(invoices)} recurring invoices in {elapsed:.2f}s | by_status={by_status}",
         file=sys.stderr,
     )
+    return output_path
 
 if __name__ == "__main__":
     main()

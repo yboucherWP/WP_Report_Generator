@@ -10,6 +10,29 @@ from typing import Iterable
 _DOTENV_LOADED = False
 
 
+def _default_dotenv_paths() -> list[Path]:
+    candidates = [Path.cwd() / ".env"]
+
+    exe_path = Path(getattr(sys, "executable", ""))
+    if exe_path.exists():
+        candidates.append(exe_path.parent / ".env")
+
+    bundle_root = getattr(sys, "_MEIPASS", "")
+    if bundle_root:
+        candidates.append(Path(bundle_root) / ".env")
+
+    candidates.append(Path(__file__).resolve().parents[3] / ".env")
+
+    unique_paths: list[Path] = []
+    seen: set[Path] = set()
+    for path in candidates:
+        if path in seen:
+            continue
+        seen.add(path)
+        unique_paths.append(path)
+    return unique_paths
+
+
 def load_env(dotenv_paths: Iterable[Path | str] | None = None) -> None:
     """
     Populate os.environ from the first .env file found.
@@ -20,14 +43,7 @@ def load_env(dotenv_paths: Iterable[Path | str] | None = None) -> None:
         return
 
     if dotenv_paths is None:
-        dotenv_paths = [
-            Path.cwd() / ".env",
-            Path(__file__).resolve().parents[3] / ".env",  # repo root when running from source
-        ]
-        # When bundled, try alongside the executable.
-        exe_path = Path(getattr(sys, "executable", ""))
-        if exe_path and exe_path.exists():
-            dotenv_paths.insert(1, exe_path.parent / ".env")
+        dotenv_paths = _default_dotenv_paths()
 
     for p in dotenv_paths:
         path = Path(p)

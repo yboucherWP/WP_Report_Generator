@@ -9,7 +9,7 @@ from typing import Iterable, Optional
 def run_quote_report(
     output_dir: Optional[Path | str] = None,
     extra_args: Optional[Iterable[str]] = None,
-) -> None:
+) -> Path:
     """Execute the quote report inside the current interpreter."""
     # Import lazily to avoid loading heavy dependencies until needed.
     from . import quote_report
@@ -25,5 +25,6 @@ def run_quote_report(
     print("[QUOTE] Launching quote report.")
     print(f"[QUOTE] Working directory: {target_dir}")
 
-    quote_report.generate_quote_report(output_dir=target_dir)
+    result_path = quote_report.generate_quote_report(output_dir=target_dir)
     print("[QUOTE] Quote report completed successfully.")
+    return Path(result_path)
