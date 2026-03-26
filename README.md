@@ -54,6 +54,8 @@ $env:PYTHONPATH="$PWD\src"
 python -m report_generator.scheduled_run --output-dir "$env:USERPROFILE\Documents\ReportGeneratorOutput" --upload-workdrive
 ```
 
+Fresh installs copy `.env.example`, which now enables WorkDrive uploads by default. Fill the WorkDrive folder and token settings in `.env` before the first real run.
+
 ## Configure secrets (.env)
 
 Copy `.env.example` to `.env` (do **not** commit `.env`) and fill:
