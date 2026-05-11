@@ -88,7 +88,7 @@ Use Windows Task Scheduler to run `scripts\run_monthly_report.ps1` on the 2nd of
 The repository now includes a Linux-first deployment flow:
 
 ```bash
-git clone git@github.com:yboucher97/Report_Generator.git /opt/report-generator
+git clone git@github.com:yboucherWP/WP_Report_Generator.git /opt/report-generator
 cd /opt/report-generator
 INSTALL_DIR=/opt/report-generator RUN_USER="$USER" REPORT_TIME=09:00:00 ./install.sh
 ```
